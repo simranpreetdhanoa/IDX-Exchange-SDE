@@ -1,6 +1,6 @@
 # Week 8 — Property detail page
 
-> 🚧 In progress.
+> ✅ Done. Merged in pull request #10.
 
 ## Goal
 A full property detail page with routing, photo gallery, map, and open houses.
@@ -37,8 +37,8 @@ component, without changing the backend.
 | 9 | Open houses section | ✅ |
 | 10 | Debug challenge 1: remarks in `all_data` | ✅ solved with hints |
 | 11 | Check with real data in real Chrome | ✅ all acceptance criteria |
-| 12 | Notes + README link | ⏳ (updated after each step) |
-| 13 | Commit and pull request | ⏳ |
+| 12 | Notes + README link | ✅ |
+| 13 | Commit and pull request | ✅ pull request #10 (code + notes); README in a separate pull request |
 
 ## Key idea (the building comparison)
 The app is a **building** with several rooms (pages). **React Router** is the **reception desk**: it reads the web
