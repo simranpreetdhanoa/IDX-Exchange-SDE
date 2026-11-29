@@ -33,10 +33,10 @@ component, without changing the backend.
 | 5 | `PropertyImageCarousel` (`stopPropagation`) | ✅ + 2 bugs fixed (no-photo layout, broken photo links) |
 | 6 | `PropertyImageGallery` + lightbox | ✅ 6a main photo, thumbnails, arrows · 6b lightbox |
 | 7 | Debug challenge 2: Escape key | ✅ solved with hints |
-| 8 | `PropertyMap` + Get Directions | ✅ (real map appears once the key is in `.env`) |
-| 9 | Open houses section | ⏳ |
-| 10 | Debug challenge 1: remarks in `all_data` | ⏳ |
-| 11 | Check with real data in real Chrome | ⏳ |
+| 8 | `PropertyMap` + Get Directions | ✅ + real map checked in Chrome with the key |
+| 9 | Open houses section | ✅ |
+| 10 | Debug challenge 1: remarks in `all_data` | ✅ solved with hints |
+| 11 | Check with real data in real Chrome | ✅ all acceptance criteria |
 | 12 | Notes + README link | ⏳ (updated after each step) |
 | 13 | Commit and pull request | ⏳ |
 
@@ -435,6 +435,64 @@ https://www.google.com/maps/embed/v1/place?key=KEY&q=LAT,LNG&zoom=15
 - In Chrome: grey "Map unavailable" box + Get Directions on the 1st card of page 1 ✅; Get Directions opens Google Maps in a
   new tab ✅; 1118381441 shows only "Map not available for this property." ✅
 
+### Step 8b — Adding the real Maps key
+- **New file `frontend/.env.example`** (committed): a blank template with `VITE_GOOGLE_MAPS_API_KEY=` and no value,
+  so anyone setting up the project knows which setting the frontend needs. Same idea as `backend/.env.example`.
+- **`frontend/.env`** (never committed): made by copying the template (`cp -n .env.example .env`), then I pasted my key
+  after the `=` myself, so it never appeared in chat. `git check-ignore` confirms git ignores it.
+- Restarted `npm run dev` (Vite reads `.env` only when it starts).
+- **Tested in Chrome:**
+  - 1118422731 (Beverly Hills) shows the real map with a pin ✅
+  - Get Directions opens Google Maps in a new tab ✅
+  - 1118381441 (no location) still shows "Map not available for this property." ✅
+
+## Step 9 — Open houses (`frontend/src/components/OpenHouses.jsx` + `.css`)
+**What:** an **Open houses** section on the detail page with the date, start/end time and remarks of each open house.
+**How:** the component fetches its own data from `/api/properties/:id/openhouses` (Week 4 endpoint), like a mini page,
+so if it fails, only this section shows an error and the rest of the detail page still works.
+
+**Code explained:**
+- `formatOpenHouseDate("2026-09-20T07:00:00.000Z")` → `"Sun, Sep 20, 2026"`
+- `formatTime("13:00:00")` → `"1:00 PM"`; shown as `1:00 PM – 4:00 PM` (or just one time if the other is missing)
+- No open houses → "No open houses scheduled"; missing date → "Date not listed"; API error → red message in this section only
+
+## Step 10 — Debug challenge 1 🐛: open house remarks never appear (`utils/property.js`, `OpenHouses.jsx`)
+**What I saw:** `curl http://localhost:3000/api/properties/1118381441/openhouses` showed the remarks, but the page didn't.
+
+**Cause:** the component read `openHouse.OpenHouseRemarks`, but there's no such field on the open house. The remarks
+are inside `all_data`, and `all_data` is **JSON text** (a string), not an object. Reading a field that doesn't exist
+gives `undefined`, so nothing showed and there was no error.
+- Comparison: an object is a real filing cabinet; JSON text is a **photo** of one. You can't open a drawer in a photo.
+
+**Fix (my solution, with hints):** a new helper `getOpenHouseRemarks(allData)` in `utils/property.js`, built like `getPhotos`:
+1. Not text or empty → `null`
+2. `JSON.parse` turns the text into an object
+3. `data?.OpenHouseRemarks` reads the remarks (`?.` stops a crash if the result is `null`)
+4. Missing or empty remarks → `null`
+5. `try/catch`: broken JSON → `null` instead of a crash (the safety net)
+
+`OpenHouses.jsx` now uses `const remarks = getOpenHouseRemarks(openHouse.all_data);`. No backend changes.
+
+**Tested:**
+- **+6 tests (230 total):** the helper with real remarks, missing/empty remarks, missing `all_data`, broken JSON and
+  the text `"null"`; the component shows remarks from `all_data`, and broken `all_data` shows the date without a crash.
+- **Proof:** with the old line put back, **1 test failed** ("shows the remarks from inside all_data"); with the fix, all pass.
+- In Chrome: 1118381441 shows "See sales agent in sales office at 1712 S Prosperity Street…" ✅
+
+## Step 11 — Final check in real Chrome (real data, both servers running)
+| # | Check | Result |
+|---|---|---|
+| 1 | Card click → `/property/[listing-id]` | ✅ |
+| 2 | ← Back → listings page | ✅ |
+| 3 | Carousel: arrows change the photo, counter `X / Y` | ✅ |
+| 4 | Carousel arrows don't open the detail page (`stopPropagation`) | ✅ |
+| 5 | Gallery: thumbnail click changes the main photo; the strip scrolls to it | ✅ |
+| 6 | Lightbox: opens on photo click; arrows change the photo without closing it | ✅ |
+| 7 | Lightbox: closes on Escape and on click outside the photo | ✅ |
+| 8 | `/property/invalid-id` → red error box + Back link, no crash | ✅ |
+| 9 | Map with a pin (1118422731), Get Directions in a new tab, "Map not available" (1118381441) | ✅ |
+| 10 | Open house date, times and remarks (1118381441) | ✅ |
+
 ## Problems we hit
 | Problem | Cause | Fix |
 |---|---|---|
@@ -446,6 +504,7 @@ https://www.google.com/maps/embed/v1/place?key=KEY&q=LAT,LNG&zoom=15
 | No-photo cards hid their details | `height: 100%` meant the whole card | Placeholder inside the 200px box |
 | Most photos of some homes were grey boxes | 28% of page 1's photo links are 404 "Media record not found!" | Carousel skips failed photos |
 | Lightbox ignored Escape (debug challenge 2) | Focus was on `<body>`; a plain `<div>` can't take focus | `tabIndex={-1}` + `.focus()` on open |
+| Open house remarks never appeared (debug challenge 1) | Remarks are inside `all_data`, which is JSON text | `getOpenHouseRemarks` with `JSON.parse` + `try/catch` |
 
 ## Questions my supervisor may ask
 - **Why React Router?** → Each home gets its own address; Back, refresh and sharing links work.
@@ -490,9 +549,16 @@ https://www.google.com/maps/embed/v1/place?key=KEY&q=LAT,LNG&zoom=15
   locations (like latitude 120) show "Map not available" instead of a wrong place.
 - **Why `VITE_` and not `REACT_APP_`?** → We use Vite, which only exposes variables starting with `VITE_` to the page.
 - **Why is the key read in a separate `env.js`?** → `import.meta` breaks Jest, so tests swap that one file for a fake key.
+- **Why a `.env.example`?** → The real `.env` is never on GitHub, so the template shows which settings to fill in,
+  without the secret.
+
+- **Why didn't the remarks bug show an error?** → Reading a field that doesn't exist gives `undefined`, not an error;
+  React just shows nothing. Only a test that expects the remarks on screen catches it.
+- **Why fix it in the frontend, not the backend?** → The challenge said React only; the backend sends `all_data` as it
+  came from the provider, and the frontend picks what to show.
+- **`JSON.parse` vs `JSON.stringify`?** → `parse`: text → object. `stringify`: object → text (used to make test data).
 
 ## Still to do / ask
-- Add the real key to `frontend/.env` (`VITE_GOOGLE_MAPS_API_KEY=...`), restart `npm run dev`, and check the real map.
 - **Ask:** some coordinates are wrong but possible (e.g. 1155656736 is in Cyprus; 5 homes share the same middle-of-the-US
   point). Code can't detect these; the data needs checking.
 - Keyboard ← / → on the gallery itself (not just the lightbox) — possible follow-up using the same `tabIndex` idea.
