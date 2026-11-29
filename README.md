@@ -5,7 +5,8 @@ This repository contains:
 - the **backend** (in `backend/`): a REST API that lets you search California property listings by
   city, ZIP code, price, bedrooms and bathrooms, view a single property, and see its upcoming open houses
 - the **frontend** (in `frontend/`): a React app that shows the listings as a grid of property cards,
-  with a filter form (city, ZIP code, price range, beds, baths) and a Clear Filters button
+  with a filter form (city, ZIP code, price range, beds, baths), a Clear Filters button and page controls.
+  Clicking a card opens that home's detail page: photo gallery, details, open houses and a map
 
 ---
 
@@ -31,6 +32,8 @@ This repository contains:
 | Dev auto-restart | nodemon | 1.14.10 |
 | Database | MySQL (Docker image `mysql:8`) | 8.4.11 |
 | Frontend | React (run with Vite) | React 19.3.0, Vite 8.3.3 |
+| Routing (frontend) | React Router | 7.18.5 |
+| Map | Google Maps Embed API (an iframe, no npm package) | — |
 | Testing (backend) | Jest + Supertest | Jest 30.5.2, Supertest 7.3.1 |
 | Testing (frontend) | Jest + React Testing Library (jsdom) | Jest 30.5.2, React Testing Library 16.3.3 |
 
@@ -79,13 +82,23 @@ only part that knows the database password, checks every request, and decides wh
 │   │   ├── components/PropertyCard.jsx  # One property card; .css: hover effect (+ PropertyCard.test.jsx)
 │   │   ├── components/PropertyFilters.jsx  # The six-input form + Search / Clear (+ PropertyFilters.test.jsx)
 │   │   ├── pages/ListingsPage.jsx       # Filters, loading, error, count, "no results", grid (+ ListingsPage.test.jsx)
-│   │   ├── App.jsx                      # Shows ListingsPage
-│   │   └── main.jsx                     # Starts React
+│   │   ├── components/Pagination.jsx    # Page controls with ellipsis (+ Pagination.test.jsx); utils/pagination.js
+│   │   ├── pages/PropertyDetailPage.jsx # One home at /property/:id: price, stats, details, error for bad IDs (+ test)
+│   │   ├── components/PropertyImageCarousel.jsx  # Photos on each card: ‹ › arrows, "X / Y" counter (+ test)
+│   │   ├── components/PropertyImageGallery.jsx   # Detail page: main photo + thumbnail strip (+ test)
+│   │   ├── components/PhotoLightbox.jsx # Full-screen photo viewer: Escape, ← →, click outside (+ test)
+│   │   ├── hooks/usePhotoList.js        # Shared by carousel and gallery: current photo, skips broken links
+│   │   ├── components/PropertyMap.jsx   # Google map (iframe) + Get Directions (+ PropertyMap.test.jsx)
+│   │   ├── components/OpenHouses.jsx    # Date, times and remarks (from all_data) (+ OpenHouses.test.jsx)
+│   │   ├── env.js                       # Reads VITE_GOOGLE_MAPS_API_KEY (tests use test/envMock.js)
+│   │   ├── App.jsx                      # Routes: / → ListingsPage, /property/:id → PropertyDetailPage
+│   │   └── main.jsx                     # Starts React inside BrowserRouter
+│   ├── .env.example                     # Template for frontend/.env (Google Maps key, no value)
 │   ├── vite.config.js                   # Port 3000 + /api proxy
 │   ├── jest.config.js, jest.setup.js    # Jest settings (pretend browser page, extra checks)
 │   ├── babel.config.cjs                 # Lets Jest read JSX (Vite doesn't use it)
 │   └── package.json
-├── docs/                    # Weekly notes (week-1.md … week-6.md), milestone-log.md, images/
+├── docs/                    # Weekly notes (week-1.md … week-8.md), milestone-log.md, images/
 ├── README.md
 └── .gitignore               # Keeps .env and node_modules out of git (for every folder)
 ```
@@ -169,13 +182,22 @@ Keep the API running, and in a **new terminal**:
 ```bash
 cd IDX-Exchange-SDE/frontend
 npm install
+cp .env.example .env
 npm run dev
 ```
+Open `frontend/.env` and put your Google Maps key after `VITE_GOOGLE_MAPS_API_KEY=`. To get one: in Google Cloud
+Console, enable the **Maps Embed API**, create an API key, and restrict it to `http://localhost:3000/*` and the
+Maps Embed API only. **Never commit `.env`.** Without a key, the app still works; the map shows a grey
+"Map unavailable" box. Restart `npm run dev` after changing `.env` (Vite reads it only at startup).
+
 Open **http://localhost:3000**. You should see "Showing 20 of 55,212 properties" and a grid of cards.
 If the API isn't running, the page shows: *"Couldn't load properties. Cannot reach the backend…"*
 
 Try the filters: type a city (e.g. `Irvine`) and click **Search** → "Showing 20 of 723 properties".
 **Clear Filters** empties the form and shows all 55,212 again.
+
+Click a card → its detail page opens at `/property/<listing ID>` (e.g. `/property/1118381441`), with a photo
+gallery, details, open houses and a map. **← Back** returns to the listings.
 
 ---
 
@@ -186,7 +208,7 @@ Both parts have automatic tests that run with `npm test` (the tools from the int
 | Part | Tools | Tests | What they check |
 |---|---|---|---|
 | Backend | Jest + Supertest | 14 | Every endpoint: health, property (200/404/400), open houses, search filters and validation, unknown routes |
-| Frontend | Jest + React Testing Library | 73 | Photo parsing and formatting, the API client's error messages, the property card, the filter form and filter helpers, and the listings page (loading, error, count, Search/Clear, answers arriving out of order) |
+| Frontend | Jest + React Testing Library | 230 | Photo parsing and formatting, the API client, the property card and carousel, filters, pagination, the listings page, the detail page (incl. invalid IDs), gallery and lightbox (Escape, arrows), map and Get Directions, open houses (incl. remarks from `all_data`) |
 
 ```bash
 # backend — MySQL (Docker) must be running; the tests use the real database
@@ -197,7 +219,7 @@ npm test
 cd frontend
 npm test
 ```
-Expected: `Tests: 14 passed, 14 total` and `Tests: 73 passed, 73 total`.
+Expected: `Tests: 14 passed, 14 total` and `Tests: 230 passed, 230 total`.
 
 > The backend test output starts with a harmless `console.error` box: it's dotenv's
 > "injected env from .env" message, not a failing test.
@@ -281,6 +303,7 @@ curl http://localhost:5000/api/properties/1118381441/openhouses
 - A property with **no** open houses returns **200** with `[]` (not an error).
 - **400** for a malformed ID, **404** if the property doesn't exist (same messages as above).
 - `all_data` is the original open house record from the MLS feed, returned as a JSON string.
+  The open house **remarks** are inside it (`OpenHouseRemarks`); the frontend parses it with `JSON.parse`.
 
 ### Errors in general
 - **400** — something is wrong with the request (bad ID, bad filter, malformed JSON body).
@@ -336,7 +359,7 @@ values; there is **no foreign key** enforcing it (see Known issues).
 - [x] **Week 5** — React frontend: property grid, API client, loading/error states, safe photo parsing ([notes](docs/week-5.md))
 - [x] **Week 6** — Filters UI: PropertyFilters form, search and clear, "no results" message, race-condition fix, first unit tests ([notes](docs/week-6.md))
 - [x] **Week 7** — Pagination: page controls with ellipsis, results summary, filters and pages working together, repeated page number fix, component tests ([notes](docs/week-7.md))
-- [ ] **Week 8** — Property detail page: routing, photo carousel and gallery, map, open houses ([notes](docs/week-8.md))
+- [x] **Week 8** — Property detail page: routing, photo carousel and gallery with lightbox, Google map and directions, open houses with remarks ([notes](docs/week-8.md))
 - [ ] **Week 9**
 - [ ] **Week 10**
 - [ ] **Week 11**
@@ -349,8 +372,13 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
 ## ⚠️ Known Issues and Future Improvements
 
 **Known issues**
-- **Photos:** 211 properties have no photos (`L_Photos` is an empty string), and in a sample about
-  4–6% of photo URLs lead to a 404 or a PDF. The cards show "No photo available" in both cases.
+- **Photos:** 211 properties have no photos (`L_Photos` is an empty string). Many old photo links are dead:
+  on listings page 1, 157 of 552 (28%) return 404 "Media record not found!". The carousel and gallery skip
+  broken photos and show "No photo available" if none work.
+- **Map locations:** 786 homes have no latitude/longitude (they show "Map not available for this property").
+  A few have impossible values (hidden) or possible-but-wrong ones (e.g. a point in Cyprus), which code can't detect.
+- **Back from a detail page** returns to listings page 1: the page number and filters aren't kept in the address.
+- **Keyboard ← / →** work in the lightbox, but not on the gallery itself.
 - **Square meters:** 7 listings store living area in square meters; the cards show the number as sqft.
 - **Grammar:** a property with 1 bathroom shows "1 baths".
 - **Backend tests use the real database:** MySQL must be running, and they rely on a few known
@@ -359,7 +387,8 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
   frontend's test packages (development-only).
 - **Min price > max price** is only checked by the server (400 error shown in red); the form doesn't
   check it before sending.
-- **Not covered by automatic tests:** the hover effect and running on port 3000 (checked by hand in a browser).
+- **Not covered by automatic tests:** the hover effect, running on port 3000, the real Google map (tests use a
+  fake key) and thumbnail-strip scrolling (Jest can't scroll). All checked by hand in Chrome.
 - **`backend/sql/indexes.sql` doesn't run as-is on MySQL 8:** it uses `CREATE INDEX IF NOT EXISTS` and doesn't
   turn off strict mode first (see setup step 5 for the workaround).
 - **Dates** come back as UTC timestamps (e.g. `2026-09-20T07:00:00.000Z`) instead of plain dates.
@@ -374,9 +403,11 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
 - Return plain dates (`dateStrings` option in `db.js`).
 - Clean up orphan open houses and duplicates, convert `rets_openhouse` to InnoDB, add a foreign key.
 - Use one consistent error format and hide internal error details in `/api/health`.
-- Add pagination and a property detail page to the frontend.
 - Check min price > max price in the filter form before calling the API.
-- Put the filters in the URL (e.g. `?city=Irvine`) so a search can be shared or bookmarked.
+- Put the filters and page number in the URL (e.g. `?city=Irvine&page=3`) so a search can be shared, and
+  Back from a detail page returns to the same page.
+- Refresh the photo links from the data provider, and check suspicious map coordinates.
+- Keyboard ← / → on the gallery, not only in the lightbox.
 - Upgrade nodemon to clear the `npm audit` warnings.
 - Use a separate test database for the backend tests.
 - Remove unused template files (`lucide-react`, `hero.png`, logo `.svg`s).
