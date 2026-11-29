@@ -53,3 +53,17 @@ test('an API error shows a message in this section only', async () => {
     "Couldn't load open houses. Request failed (500): Internal Server Error"
   );
 });
+
+test('shows the remarks from inside all_data (debug challenge 1)', async () => {
+  const withRemarks = { ...sunday, all_data: JSON.stringify({ OpenHouseRemarks: 'See sales agent in sales office.' }) };
+  fetchOpenHouses.mockResolvedValue([withRemarks]);
+  render(<OpenHouses listingId="1175978785" />);
+  expect(await screen.findByText('See sales agent in sales office.')).toBeInTheDocument();
+});
+
+test('broken all_data shows the date and time without remarks, not a crash', async () => {
+  fetchOpenHouses.mockResolvedValue([{ ...sunday, all_data: '{"OpenHouseRem' }]);
+  render(<OpenHouses listingId="1175978785" />);
+  expect(await screen.findByText('Sun, Sep 20, 2026')).toBeInTheDocument();
+  expect(document.querySelector('.open-house-remarks')).toBeNull();
+});

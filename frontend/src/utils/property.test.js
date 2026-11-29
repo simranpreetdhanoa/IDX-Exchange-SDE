@@ -1,6 +1,7 @@
 // Tests for the property helpers (Week 5 debug challenge: L_Photos is not always valid JSON)
 import {
   getPhotos,
+  getOpenHouseRemarks,
   formatTime,
   formatOpenHouseDate,
   getCoordinates,
@@ -259,5 +260,29 @@ describe('formatOpenHouseDate', () => {
     expect(formatOpenHouseDate(null)).toBeNull();
     expect(formatOpenHouseDate('')).toBeNull();
     expect(formatOpenHouseDate('not a date')).toBeNull();
+  });
+});
+
+describe('getOpenHouseRemarks (debug challenge 1)', () => {
+  test('reads OpenHouseRemarks from the all_data JSON text', () => {
+    const allData = JSON.stringify({ OpenHouseStatus: 'Active', OpenHouseRemarks: '  See sales agent.  ' });
+    expect(getOpenHouseRemarks(allData)).toBe('See sales agent.');
+  });
+
+  test('no remarks, or empty remarks → null', () => {
+    expect(getOpenHouseRemarks('{"OpenHouseStatus":"Active"}')).toBeNull();
+    expect(getOpenHouseRemarks('{"OpenHouseRemarks":null}')).toBeNull();
+    expect(getOpenHouseRemarks('{"OpenHouseRemarks":"   "}')).toBeNull();
+  });
+
+  test('missing or empty all_data → null', () => {
+    expect(getOpenHouseRemarks(undefined)).toBeNull();
+    expect(getOpenHouseRemarks(null)).toBeNull();
+    expect(getOpenHouseRemarks('')).toBeNull();
+  });
+
+  test('broken JSON or the text "null" → null, never throws', () => {
+    expect(getOpenHouseRemarks('{"OpenHouseRem')).toBeNull();
+    expect(getOpenHouseRemarks('null')).toBeNull();
   });
 });

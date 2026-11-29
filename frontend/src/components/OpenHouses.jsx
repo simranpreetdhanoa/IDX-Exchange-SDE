@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchOpenHouses } from '../api/client';
-import { formatOpenHouseDate, formatTime } from '../utils/property';
+import { formatOpenHouseDate, formatTime, getOpenHouseRemarks } from '../utils/property';
 import './OpenHouses.css';
 
 // Open houses for one home (Week 8). It fetches its own data, like a mini page,
@@ -49,6 +49,8 @@ export default function OpenHouses({ listingId }) {
         const end = formatTime(openHouse.OH_EndTime);
         // "1:00 PM – 4:00 PM"; if one time is missing, show just the other
         const times = start && end ? `${start} – ${end}` : start || end;
+        // Debug challenge 1: the remarks are inside all_data (JSON text), not on openHouse itself
+        const remarks = getOpenHouseRemarks(openHouse.all_data);
 
         return (
           <li key={openHouse.id} className="open-house">
@@ -56,7 +58,7 @@ export default function OpenHouses({ listingId }) {
               <strong>{formatOpenHouseDate(openHouse.OH_StartDate) ?? 'Date not listed'}</strong>
               {times && <span> · {times}</span>}
             </p>
-            {openHouse.OpenHouseRemarks && <p className="open-house-remarks">{openHouse.OpenHouseRemarks}</p>}
+            {remarks && <p className="open-house-remarks">{remarks}</p>}
           </li>
         );
       })}

@@ -137,3 +137,18 @@ export function formatOpenHouseDate(value) {
   if (Number.isNaN(date.getTime())) return null;
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
+
+// Week 8 (debug challenge 1): open house remarks live inside all_data, which is JSON TEXT.
+// Returns the remarks text, or null if there are none. Never throws.
+export function getOpenHouseRemarks(allData) {
+  if (typeof allData !== 'string' || allData.trim() === '') return null;
+
+  try {
+    const data = JSON.parse(allData);
+    const remarks = data?.OpenHouseRemarks;
+    if (typeof remarks !== 'string' || remarks.trim() === '') return null;
+    return remarks.trim();
+  } catch {
+    return null;
+  }
+}
