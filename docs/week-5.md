@@ -1225,7 +1225,7 @@ Every Week 5 acceptance criterion now has an automatic test, except **port 3000*
 
 ---
 
-## Questions my supervisor may ask
+## Questions
 - **What is React? What is a component?** See "Words to know".
 - **Why use a proxy instead of calling `localhost:5000` directly?** The frontend only
   uses `/api/...`, so it doesn't need to know where the backend runs; no CORS issues;

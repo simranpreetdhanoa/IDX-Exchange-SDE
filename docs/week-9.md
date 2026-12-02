@@ -409,7 +409,7 @@ searches now take **5–15 ms**; the 614 ms one → **8 ms**.
 | Test output looked clean but hid 3 messages | Jest hides console output when running many files | Run with `--verbose` |
 | Filter search took 614 ms | COUNT(*) used idx_price, then fetched 22,837 rows to check beds | Covering index `idx_price_beds_baths` |
 
-## Questions my supervisor may ask
+## Questions
 - **Why can't `ORDER BY` use `?`** → `?` becomes a quoted value; `'L_SystemPrice'` is text, not the column.
 - **Isn't putting text into SQL dangerous?** → Yes, unless it's from our own list. The whitelist refuses everything else with 400.
 - **Why reject `L_City` if it exists?** → The whitelist is what we allow and test, not every column.

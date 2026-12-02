@@ -506,7 +506,7 @@ gives `undefined`, so nothing showed and there was no error.
 | Lightbox ignored Escape (debug challenge 2) | Focus was on `<body>`; a plain `<div>` can't take focus | `tabIndex={-1}` + `.focus()` on open |
 | Open house remarks never appeared (debug challenge 1) | Remarks are inside `all_data`, which is JSON text | `getOpenHouseRemarks` with `JSON.parse` + `try/catch` |
 
-## Questions my supervisor may ask
+## Questions
 - **Why React Router?** → Each home gets its own address; Back, refresh and sharing links work.
 - **Does this replace Vite?** → No. Vite runs and builds the project; React Router is part of the app.
 - **Why does `/nonsense` return 200?** → The server always sends the same app page. The "not found" decision happens

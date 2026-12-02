@@ -569,7 +569,7 @@ request logger (which is at the top of the file) — changed back to `// Handle 
 
 ---
 
-## Questions my supervisor may ask
+## Questions
 - **What happens if you forget `next()`?** The request never reaches the route,
   so the client waits until it times out.
 - **Why log the duration?** To spot slow endpoints (e.g. a query missing an index).

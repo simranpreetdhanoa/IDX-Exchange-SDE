@@ -91,7 +91,7 @@ curl "http://localhost:5000/api/properties?minPrice=abc"      # 400 — not a nu
 3. A comment in `routes/properties.js:3` says the pool was created in Week 2;
    the README says Week 1.
 
-## Questions my supervisor may ask
+## Questions
 - **Why validate before querying?** Faster (no database trip), safer, and the
   user gets a clear message instead of a 500.
 - **Why `?` placeholders?** Prevents SQL injection.
