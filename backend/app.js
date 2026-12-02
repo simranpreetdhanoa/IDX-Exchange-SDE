@@ -3,20 +3,12 @@ const express = require('express');
 const cors = require('cors');
 const pool = require('./db');
 const propertiesRouter = require('./routes/properties'); // Where the route lives week 3
+const { requestLogger } = require('./middleware/requestLogger');
 
 const app = express();
 
-// Request logger (Week 4): prints method, URL, status code and duration for every request
-app.use((req, res, next) => {
-  const start = Date.now();
-
-  res.on('finish', () => {
-    const duration = Date.now() - start;
-    console.log(`[${new Date(start).toISOString()}] ${req.method} ${req.originalUrl} ${res.statusCode} - ${duration}ms`);
-  });
-
-  next();
-});
+// Request logger (Week 4, moved to middleware/ in Week 9): method, URL, status, ms, SLOW marker
+app.use(requestLogger);
 
 app.use(cors());
 app.use(express.json());

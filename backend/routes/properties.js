@@ -141,7 +141,14 @@ router.get('/', async (req, res) => {
     // It goes in the SAME direction as the sort, so an index on (column, id) can be read forwards or backwards
     // (Week 9 Step 7: with "id ASC" always, Price ↓ ignored idx_price and scanned the whole table).
     const direction = sortDirection.toUpperCase();
-    const dataSql = `SELECT * FROM rets_property ${whereSQL} ORDER BY ${sortColumn} ${direction}, id ${direction} LIMIT ? OFFSET ?`;
+
+    // Week 9: with a city filter and a price sort, tell MySQL to use idx_city_lower_price (the city's homes already
+    // in price order). Left alone, it sometimes walked idx_price through ~35,000 homes in other cities (~5 s) for small pages.
+    // An optimizer hint (/*+ … */) is only advice: if the index doesn't exist, MySQL ignores it instead of failing.
+    const usesCity = Boolean(city && city.trim() !== '');
+    const indexHint = usesCity && sortColumn === 'L_SystemPrice' ? '/*+ INDEX(rets_property idx_city_lower_price) */ ' : '';
+
+    const dataSql = `SELECT ${indexHint}* FROM rets_property ${whereSQL} ORDER BY ${sortColumn} ${direction}, id ${direction} LIMIT ? OFFSET ?`;
     
     // IMPORTANT: Spread filterParams to avoid mutating original array
     const queryParams = [...filterParams, parsedLimit, parsedOffset];

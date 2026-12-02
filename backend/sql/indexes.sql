@@ -82,6 +82,16 @@ SET @sql := IF(@missing, 'CREATE INDEX idx_sort_newest ON rets_property (Listing
   'SELECT ''idx_sort_newest already exists'' AS note');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- City + price sort: WHERE LOWER(TRIM(L_City)) = ? ORDER BY L_SystemPrice <dir>, id <dir>
+-- Each city's homes are stored already in price order, so MySQL jumps to the city and reads the first 20.
+-- Without it, "Irvine + 3+ beds, Price ↑, 10 per page" walked idx_price through 34,886 cheaper homes
+-- elsewhere (~5 s), because MySQL guessed it would find 10 Irvine matches after ~500 rows.
+SET @missing := (SELECT COUNT(*) = 0 FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rets_property' AND INDEX_NAME = 'idx_city_lower_price');
+SET @sql := IF(@missing, 'CREATE INDEX idx_city_lower_price ON rets_property ((LOWER(TRIM(L_City))), L_SystemPrice, id)',
+  'SELECT ''idx_city_lower_price already exists'' AS note');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 -- Largest sqft: ORDER BY LM_Int2_3 DESC, id DESC (was ~2 s)
 SET @missing := (SELECT COUNT(*) = 0 FROM information_schema.STATISTICS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rets_property' AND INDEX_NAME = 'idx_sort_sqft');
