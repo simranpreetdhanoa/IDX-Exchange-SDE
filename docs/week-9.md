@@ -1,6 +1,6 @@
 # Week 9 — Sorting and performance
 
-> 🚧 In progress. Part A done; Part B: Steps 6–7 done.
+> 🚧 In progress. Part A done; Part B: Steps 6–8 done.
 
 ## Goal
 Let users sort the listings, keep pagination stable while sorting, then make the slow queries fast (Option 1: Sorting).
@@ -25,7 +25,7 @@ Let users sort the listings, keep pagination stable while sorting, then make the
 | 5 | Frontend tests (230 → 240) | ✅ |
 | 6 | EXPLAIN / EXPLAIN ANALYZE | ✅ |
 | 7 | Composite indexes + before/after timings | ✅ 7 slow combinations (1–2 s) → all under 20 ms |
-| 8 | Request logger: ms + slow requests (> 500 ms) | ⏳ |
+| 8 | Request logger: ms + slow requests (> 500 ms) | ✅ + CLOSED requests; +4 tests (25); flaky test found and fixed |
 | 9 | React Error Boundary | ⏳ |
 | 10 | Fix console warnings | ⏳ |
 | 11 | Final check | ⏳ |
@@ -208,8 +208,10 @@ now `idx_price` and `idx_beds` work both ways. Price ↓ and Beds ↓: 1.6–1.7
 - `idx_sort_newest (ListingContractDate, id)` — Newest, the home page default
 - `idx_sort_sqft (LM_Int2_3, id)` — Largest sqft
 
-**Not added (with evidence):** city + sort composites (city queries already 3–17 ms; every index costs storage
-and slows inserts); separate DESC indexes per column (4 indexes instead of 2 for the same result).
+**Not added:** separate DESC indexes per column (4 indexes instead of 2 for the same result).
+⚠️ **Correction (found in Step 8):** I first said city + sort composites weren't needed because "city queries are
+already 3–17 ms". That benchmark was incomplete: its Irvine row also had a price range, and it never tested
+city + Price ↑ alone with a small page. That case took ~5 s — see Step 8b. A third index was added there.
 
 **`IF NOT EXISTS` fixed:** MySQL 8 has no `CREATE INDEX IF NOT EXISTS` (MariaDB does). Each index now:
 1. `@missing` := 1 if `information_schema.STATISTICS` has no index with that name
@@ -239,6 +241,62 @@ Through the API: home page **2.45 s → 0.037 s**; Largest sqft ~2 s → 0.012 s
 
 **Flaky test re-check:** backend suite ~7.6–8.8 s per run → **2.1–3.9 s**, **5 of 5 runs passed**.
 
+## Step 8 — Request logger (`backend/middleware/requestLogger.js`, `backend/app.js`)
+**Checked first** (10 requests to a test copy of the app): every finished request was logged with method, URL,
+status and ms ✅ — but **9 requests sent → 8 lines**: a request the client cancelled was never logged ❌, and
+slow requests had no marker ❌.
+
+**Why the cancelled one disappeared:** the logger used `res.on('finish')` = "the answer was fully sent". A user who
+closes the tab during a slow query never gets a finished answer, so nothing was written — exactly the requests you'd
+most want to see. (Like a shop that only writes in its logbook when a customer pays.)
+
+**Change:** the logger moved to its own file (middleware = a function every request passes through, like a security desk).
+- `res.on('close')` fires for **every** request; `res.writableFinished` tells finished (status code) from cancelled (`CLOSED`).
+- `SLOW_REQUEST_MS = 500`: a request **over** 500 ms ends with `⚠️ SLOW (over 500ms)`.
+
+```
+[2026-12-02T03:49:09.107Z] GET /api/properties?limit=1 200 - 15ms
+[2026-12-02T03:49:09.130Z] GET /api/properties?limit=100&city=Los%20Angeles CLOSED - 6ms
+[2026-12-02T03:49:09.136Z] GET /slow 200 - 604ms ⚠️ SLOW (over 500ms)
+```
+After: **10 requests → 10 lines** (the `/slow` route was a pretend 600 ms route in the test script only).
+
+**Tests (`backend/__tests__/requestLogger.test.js`, +4 → 25):** a pretend request/response (`EventEmitter`) and a
+pretend clock (`jest.spyOn(Date, 'now')`), so no database and no real waiting: normal line without SLOW; 600 ms → SLOW;
+exactly 500 ms → not slow; client left → CLOSED.
+| Break | Failed |
+|---|---|
+| Back to `'finish'` | 4 (nothing logged) |
+| `>=` instead of `>` | 1 (exactly 500 ms) |
+| No SLOW marker | 1 (600 ms) |
+
+## Step 8b — The flaky backend test: found and fixed
+**Evidence (output saved this time):** `sort + filters + pagination together … thrown: "Exceeded timeout of 5000 ms"`.
+Not a wrong answer — the test ran out of time. It asks for **Irvine + 3+ beds, Price ↑, 10 per page**.
+
+**EXPLAIN ANALYZE:** page 1 → `Index scan using idx_price … rows=34886`, **5,257 ms**; page 2 → `idx_city_lower`, 75 ms.
+MySQL walked *all* homes cheapest-first, hoping to find 10 Irvine 3+ bed homes after ~498 rows. But the cheapest
+one is $735,000 and **24,570 homes** are cheaper. Flaky because sometimes those rows were already in memory.
+(Like looking for the 10 cheapest restaurants in an expensive neighbourhood by walking the whole city's list from cheapest up.)
+
+**Real users (20 per page) were luckier:** Irvine 5 ms, but Los Angeles Price ↑ already used the risky walk (290 ms).
+
+| Fix tried | Result |
+|---|---|
+| `ANALYZE TABLE` (refresh MySQL's estimates) | estimate 36,016 → 39,184 (real 55,212); still **4,949 ms** |
+| New index `idx_city_lower_price ((LOWER(TRIM(L_City))), L_SystemPrice, id)` alone | MySQL **ignored** it; still 1,774–4,639 ms |
+| Turn `prefer_ordering_index` off for every query | this query fine, but LA → ~200 ms and "3+ beds + Newest" → **1,866 ms**: rejected |
+| **New index + targeted hint** (only city + price sort) | **0.061 s** through the API; 134 rows read in 2 ms |
+
+**Cause:** MySQL 8's `prefer_ordering_index` (on by default): with a small `LIMIT`, prefer an index that's already in
+the right order. Usually smart (it's why Step 7's indexes work) — here it backfired.
+
+**Fix (`routes/properties.js`):** `/*+ INDEX(rets_property idx_city_lower_price) */`, added only when there's a city
+filter **and** a price sort. A **hint is advice**: tested with a missing index name → the query still works.
+`FORCE INDEX` with a missing index → `ERROR: Key … doesn't exist` (a 500 for users).
+
+**After:** backend tests **10 of 10 runs passed**, 0.43–0.90 s per run (started the week at ~8 s).
+
 ## Problems we hit
 | Problem | Cause | Fix |
 |---|---|---|
@@ -246,9 +304,12 @@ Through the API: home page **2.45 s → 0.037 s**; Largest sqft ~2 s → 0.012 s
 | Search had no `ORDER BY` | Never added in Weeks 3–8 | Default sort + `id` tie-breaker |
 | `ORDER BY ?` doesn't sort | `?` becomes quoted text, not a column | Whitelist + column name in the SQL |
 | 8 old frontend tests failed | They checked the exact request; it now includes the sort | Added `...NEWEST` |
-| First backend run: 7 failures, later runs pass | Not confirmed (output not saved); slow date sort suspected | Indexes made the date sort fast; 5/5 runs pass |
+| First backend run: 7 failures, later runs pass | Slow date sort (Step 7) and city + Price ↑ timeout (Step 8b); output wasn't saved at first | Step 7 indexes + Step 8b hint; 10/10 runs pass |
 | Price ↓ / Beds ↓ ignored their indexes | Tie-breaker was always `id ASC` (mixed directions) | Tie-breaker follows the sort direction |
 | `indexes.sql` failed on MySQL 8 | No `CREATE INDEX IF NOT EXISTS` in MySQL | Check `information_schema.STATISTICS`, then PREPARE/EXECUTE |
+| Cancelled requests never logged | Logger listened for 'finish' (only fired when the answer was fully sent) | Listen for 'close'; log CLOSED |
+| Flaky test (5 s timeout) | `prefer_ordering_index` walked idx_price through 34,886 homes for city + Price ↑ + small page | `idx_city_lower_price` + targeted optimizer hint |
+| My Step 7 benchmark missed it | Its Irvine row had a price range; city + Price ↑ alone wasn't tested | Corrected; test every filter + sort combination you claim |
 
 ## Questions my supervisor may ask
 - **Why can't `ORDER BY` use `?`** → `?` becomes a quoted value; `'L_SystemPrice'` is text, not the column.
@@ -261,8 +322,12 @@ Through the API: home page **2.45 s → 0.037 s**; Largest sqft ~2 s → 0.012 s
 - **What does `type: ALL` mean?** → A full table scan: every row is read. `ref` means an index jump.
 - **What is "Using filesort"?** → MySQL sorts the rows itself because no index has them in that order. Fine for a few hundred rows.
 - **Why was Price ↓ slow when Price ↑ was fast?** → The index is (price, id); `DESC, id ASC` matches neither direction.
-- **Why not index every column combination?** → Each index costs storage and slows inserts; we measured and only added the 2 that fixed slow queries.
+- **Why not index every column combination?** → Each index costs storage and slows inserts; we measured and only added the ones that fixed slow queries.
+- **Why 'close' instead of 'finish'?** → 'finish' only fires if the answer was fully sent; cancelled requests vanished.
+- **How do the logger tests check 600 ms without waiting?** → A pretend clock: `Date.now()` returns 1000, then 1600.
+- **Why was the test flaky?** → MySQL sometimes chose a 5-second plan for city + Price ↑ with 10 per page (`prefer_ordering_index`).
+- **Why a hint and not FORCE INDEX?** → A hint is advice: if the index is missing the search still works; FORCE INDEX would fail with a 500.
 
 ## Still to do / ask
-- Part B (Steps 8–10), then the final check.
+- Part B (Steps 9–10), then the final check.
 - **Ask:** odd values ($100 / $400M prices, 236,022 sqft, 52 beds) show at the top of sorted lists — clean the data?
