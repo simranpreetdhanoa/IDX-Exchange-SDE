@@ -310,7 +310,7 @@ The full unfiltered list (2,761 pages) wasn't walked page by page, only sampled.
 | Tests can't scroll | The pretend browser page has no real `window.scrollTo` | Replaced it with a mock in `beforeEach` |
 | The "one page" browser check was skipped at first | The minimum prices I tried ($15M–$50M) each matched more than 20 homes | Used a $100M minimum, which gives 5 results |
 
-## Questions my supervisor may ask
+## Questions
 - **What was the debug challenge bug?** → The row was always built the same way, without checking where the current page is, so
   the neighbours could overlap the first and last page.
 - **Why does the assignment's example end in 1?** → That exact output needs a current page past the end (page 3 of 1). Near the

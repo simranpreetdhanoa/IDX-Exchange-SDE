@@ -73,7 +73,7 @@ automatically when you save a change.
 | 404 | Not found — no such route |
 | 500 | Server error — something broke on our side |
 
-## Questions my supervisor may ask
+## Questions
 - **Why have a health check?** Monitoring tools and teammates can quickly see if
   the server *and* database are up.
 - **Why `SELECT 1`?** It's the cheapest query possible — it doesn't read any table.

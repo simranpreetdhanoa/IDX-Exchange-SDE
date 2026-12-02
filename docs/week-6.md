@@ -322,7 +322,7 @@ Each filter combination's `total` compared with a `SELECT COUNT(*)` straight in 
 | Blank photos in the first screenshot | Screenshot taken before images downloaded | Wait for the network to go quiet, then screenshot |
 | `-p"$MYSQL_ROOT_PASSWORD"` → access denied | The container's saved password is older than the real one | Use the password from `.env` without printing it |
 
-## Questions my supervisor may ask
+## Questions
 - **What was the debug challenge bug?** → A race condition: an old, slow answer arrived after a newer
   one and overwrote it. Fixed with a `cancelled` switch flipped by the `useEffect` cleanup.
 - **Why didn't your tests catch the race at first?** → Mocks answer instantly and in order. I added

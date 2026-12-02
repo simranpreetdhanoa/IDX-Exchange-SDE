@@ -113,7 +113,7 @@ private and must never be shared or committed.
 3. Many open houses in the data are **in the past** — to show upcoming ones only,
    filter with `WHERE OH_StartDate >= CURDATE()`.
 
-## Questions my supervisor may ask
+## Questions
 - **Why Docker instead of installing MySQL?** Same setup for everyone, easy to
   reset, doesn't clutter my computer.
 - **Why a connection pool?** Opening a connection is slow; reusing them makes
