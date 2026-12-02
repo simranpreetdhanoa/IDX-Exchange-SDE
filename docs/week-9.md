@@ -1,6 +1,6 @@
 # Week 9 — Sorting and performance
 
-> 🚧 In progress. Part A done; Part B: Steps 6–8 done.
+> 🚧 In progress. Part A done; Part B: Steps 6–9 done.
 
 ## Goal
 Let users sort the listings, keep pagination stable while sorting, then make the slow queries fast (Option 1: Sorting).
@@ -26,7 +26,7 @@ Let users sort the listings, keep pagination stable while sorting, then make the
 | 6 | EXPLAIN / EXPLAIN ANALYZE | ✅ |
 | 7 | Composite indexes + before/after timings | ✅ 7 slow combinations (1–2 s) → all under 20 ms |
 | 8 | Request logger: ms + slow requests (> 500 ms) | ✅ + CLOSED requests; +4 tests (25); flaky test found and fixed |
-| 9 | React Error Boundary | ⏳ |
+| 9 | React Error Boundary | ✅ +4 tests (244); 3 Chrome checks |
 | 10 | Fix console warnings | ⏳ |
 | 11 | Final check | ⏳ |
 | 12 | Notes, README, commit, pull request | ⏳ |
@@ -297,6 +297,32 @@ filter **and** a price sort. A **hint is advice**: tested with a missing index n
 
 **After:** backend tests **10 of 10 runs passed**, 0.43–0.90 s per run (started the week at ~8 s).
 
+## Step 9 — React Error Boundary (`frontend/src/components/ErrorBoundary.jsx` + `.css`, `App.jsx`)
+**The problem (temporary demo):** a heading + one component that throws `Boom: bad data`, no boundary →
+what's left on the page: `""`. One crash blanks the whole page (a white screen in the browser).
+
+**The safety net** (like a circuit breaker: one appliance shorts out, the house doesn't burn down):
+- Must be a **class** component: React only lets classes catch errors while drawing (there's no hook for it).
+- `static getDerivedStateFromError(error)` → React calls it on a crash; we save `{ error }` so `render()` shows the friendly screen.
+- `componentDidCatch(error, info)` → writes `Page crashed: …` + which component broke to the console (for developers).
+- `render()`: error → "Something went wrong" (`role="alert"`) with **Try again** (clears the error, draws again) and
+  **Back to listings** (a plain `<a href="/">` that reloads the app — works even if the router broke); no error → the page.
+- In `App.jsx`: `<ErrorBoundary key={location.pathname}>` around `<Routes>`. A new address = a new key = a **fresh**
+  boundary, so the browser's Back button clears the friendly screen.
+
+**Tests (`components/ErrorBoundary.test.jsx`, +4 → 244):** no crash → page shows; crash → friendly screen + details
+logged; Try again works once the problem is gone; in the real App, a crashing detail page (mocked to throw on purpose)
+shows the friendly screen and going to `/` clears it.
+| Break | Failed |
+|---|---|
+| `getDerivedStateFromError` doesn't save the error | 3 |
+| Try again doesn't clear the error | 1 |
+| No `key` on the boundary | 1 — the pink box stuck on the listings page |
+
+**In Chrome** (with a temporary `?crash` trigger in `PropertyDetailPage`, removed afterwards and checked with `git diff`):
+`/property/1118381441?crash` → pink "Something went wrong" ✅; console shows `Page crashed: Error: Test crash…` ✅;
+Back to listings → normal listings page ✅.
+
 ## Problems we hit
 | Problem | Cause | Fix |
 |---|---|---|
@@ -327,7 +353,10 @@ filter **and** a price sort. A **hint is advice**: tested with a missing index n
 - **How do the logger tests check 600 ms without waiting?** → A pretend clock: `Date.now()` returns 1000, then 1600.
 - **Why was the test flaky?** → MySQL sometimes chose a 5-second plan for city + Price ↑ with 10 per page (`prefer_ordering_index`).
 - **Why a hint and not FORCE INDEX?** → A hint is advice: if the index is missing the search still works; FORCE INDEX would fail with a 500.
+- **Why is the Error Boundary a class?** → React has no hook for catching errors while drawing; classes are still the official way.
+- **What doesn't it catch?** → Errors in event handlers (clicks) and in async code (fetch); those are handled with try/catch, like our error boxes.
+- **Why `key={location.pathname}`?** → A new address gives a fresh boundary; without it the friendly screen stuck after going Back.
 
 ## Still to do / ask
-- Part B (Steps 9–10), then the final check.
+- Part B (Step 10), then the final check.
 - **Ask:** odd values ($100 / $400M prices, 236,022 sqft, 52 beds) show at the top of sorted lists — clean the data?
