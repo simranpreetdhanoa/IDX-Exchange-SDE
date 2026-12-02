@@ -137,8 +137,11 @@ router.get('/', async (req, res) => {
 
     // Query 2: Fetch paginated record set
     // Safe: sortColumn and sortDirection can only be values from the whitelists above.
-    // ", id" = tie-breaker: homes with the same value always come in the same order, so pages never repeat or skip
-    const dataSql = `SELECT * FROM rets_property ${whereSQL} ORDER BY ${sortColumn} ${sortDirection.toUpperCase()}, id ASC LIMIT ? OFFSET ?`;
+    // ", id" = tie-breaker: homes with the same value always come in the same order, so pages never repeat or skip.
+    // It goes in the SAME direction as the sort, so an index on (column, id) can be read forwards or backwards
+    // (Week 9 Step 7: with "id ASC" always, Price ↓ ignored idx_price and scanned the whole table).
+    const direction = sortDirection.toUpperCase();
+    const dataSql = `SELECT * FROM rets_property ${whereSQL} ORDER BY ${sortColumn} ${direction}, id ${direction} LIMIT ? OFFSET ?`;
     
     // IMPORTANT: Spread filterParams to avoid mutating original array
     const queryParams = [...filterParams, parsedLimit, parsedOffset];
