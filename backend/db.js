@@ -1,5 +1,5 @@
 const mysql = require('mysql2/promise');
-require('dotenv').config();
+require('dotenv').config({ quiet: true }); // Week 9: dotenv 17+ prints "injected env (N) from .env" each time; quiet turns that off
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || '127.0.0.1',

@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true }); // Week 9: dotenv 17+ prints "injected env (N) from .env" each time; quiet turns that off
 const express = require('express');
 const cors = require('cors');
 const pool = require('./db');
