@@ -16,9 +16,16 @@ function validateListingId(req, res, next) {
   next();
 }
 
+// (week 9) Sorting: ORDER BY can't use "?" (a "?" always becomes a VALUE like 'L_SystemPrice', not a column),
+// so the column name is written into the SQL. Only names from THIS list can ever get there (no SQL injection).
+const SORT_COLUMNS = ['L_SystemPrice', 'ListingContractDate', 'LM_Int2_3', 'L_Keyword2'];
+const SORT_ORDERS = ['asc', 'desc'];
+const DEFAULT_SORT_BY = 'ListingContractDate'; // newest first, like the frontend's "Newest"
+const DEFAULT_SORT_ORDER = 'desc';
+
 router.get('/', async (req, res) => {
   try {
-    const { city, zipcode, minPrice, maxPrice, beds, baths, limit = 20, offset = 0 } = req.query;
+    const { city, zipcode, minPrice, maxPrice, beds, baths, limit = 20, offset = 0, sortBy, sortOrder } = req.query;
 
     // -------------------------------------------------------------
     // 1. INPUT VALIDATION (Return 400 with helpful error messages)
@@ -65,6 +72,18 @@ router.get('/', async (req, res) => {
 
     if (isNaN(parsedOffset) || parsedOffset < 0) {
       return res.status(400).json({ error: 'offset must be a non-negative integer' });
+    }
+
+    // (week 9) Sorting: empty or missing → the default; anything not on the whitelist → 400
+    const sortColumn = sortBy === undefined || sortBy === '' ? DEFAULT_SORT_BY : sortBy;
+    if (!SORT_COLUMNS.includes(sortColumn)) {
+      return res.status(400).json({ error: `sortBy must be one of: ${SORT_COLUMNS.join(', ')}` });
+    }
+
+    const sortDirection =
+      sortOrder === undefined || sortOrder === '' ? DEFAULT_SORT_ORDER : String(sortOrder).toLowerCase();
+    if (!SORT_ORDERS.includes(sortDirection)) {
+      return res.status(400).json({ error: 'sortOrder must be asc or desc' });
     }
 
     // -------------------------------------------------------------
@@ -117,7 +136,9 @@ router.get('/', async (req, res) => {
     const total = countRows[0].total;
 
     // Query 2: Fetch paginated record set
-    const dataSql = `SELECT * FROM rets_property ${whereSQL} LIMIT ? OFFSET ?`;
+    // Safe: sortColumn and sortDirection can only be values from the whitelists above.
+    // ", id" = tie-breaker: homes with the same value always come in the same order, so pages never repeat or skip
+    const dataSql = `SELECT * FROM rets_property ${whereSQL} ORDER BY ${sortColumn} ${sortDirection.toUpperCase()}, id ASC LIMIT ? OFFSET ?`;
     
     // IMPORTANT: Spread filterParams to avoid mutating original array
     const queryParams = [...filterParams, parsedLimit, parsedOffset];

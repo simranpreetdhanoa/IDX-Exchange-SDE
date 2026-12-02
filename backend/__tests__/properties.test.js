@@ -97,3 +97,80 @@ describe('unknown routes', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('GET /api/properties (sorting, week 9)', () => {
+  // Checks every value is >= (asc) or <= (desc) the one before it
+  function expectSorted(values, order) {
+    for (let i = 1; i < values.length; i++) {
+      if (order === 'asc') expect(values[i]).toBeGreaterThanOrEqual(values[i - 1]);
+      else expect(values[i]).toBeLessThanOrEqual(values[i - 1]);
+    }
+  }
+  const prices = (res) => res.body.results.map((p) => p.L_SystemPrice);
+  const dates = (res) => res.body.results.map((p) => new Date(p.ListingContractDate).getTime());
+  const ids = (res) => res.body.results.map((p) => p.L_ListingID);
+
+  test('sortBy=L_SystemPrice&sortOrder=asc → cheapest first', async () => {
+    const res = await request(app).get('/api/properties').query({ sortBy: 'L_SystemPrice', sortOrder: 'asc', limit: 50 });
+    expect(res.status).toBe(200);
+    expectSorted(prices(res), 'asc');
+  });
+
+  test('sortBy=L_SystemPrice&sortOrder=desc → most expensive first', async () => {
+    const res = await request(app).get('/api/properties').query({ sortBy: 'L_SystemPrice', sortOrder: 'desc', limit: 50 });
+    expect(res.status).toBe(200);
+    expectSorted(prices(res), 'desc');
+  });
+
+  test('sortBy=ListingContractDate&sortOrder=desc → newest first, and it is the default', async () => {
+    const sorted = await request(app).get('/api/properties').query({ sortBy: 'ListingContractDate', sortOrder: 'desc', limit: 50 });
+    expect(sorted.status).toBe(200);
+    expectSorted(dates(sorted), 'desc');
+
+    const noSort = await request(app).get('/api/properties').query({ limit: 50 });
+    expect(ids(noSort)).toEqual(ids(sorted)); // no sortBy → same homes in the same order
+  });
+
+  test('rejects a sortBy that is not on the whitelist with 400 (incl. an injection attempt)', async () => {
+    for (const sortBy of ['price', 'L_City', '(SELECT SLEEP(10))']) {
+      const res = await request(app).get('/api/properties').query({ sortBy });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('sortBy must be one of: L_SystemPrice, ListingContractDate, LM_Int2_3, L_Keyword2');
+    }
+  });
+
+  test('rejects a sortOrder that is not asc or desc with 400', async () => {
+    for (const sortOrder of ['up', 'asc;DROP TABLE rets_property']) {
+      const res = await request(app).get('/api/properties').query({ sortBy: 'L_SystemPrice', sortOrder });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('sortOrder must be asc or desc');
+    }
+  });
+
+  test('sort + filters + pagination together: pages 1 and 2 match, stay in order and never overlap', async () => {
+    const query = { city: 'Irvine', beds: 3, sortBy: 'L_SystemPrice', sortOrder: 'asc', limit: 10 };
+    const page1 = await request(app).get('/api/properties').query({ ...query, offset: 0 });
+    const page2 = await request(app).get('/api/properties').query({ ...query, offset: 10 });
+    expect(page1.status).toBe(200);
+    expect(page2.status).toBe(200);
+    expect(page2.body.total).toBe(page1.body.total); // sorting doesn't change how many match
+
+    const both = [...page1.body.results, ...page2.body.results];
+    both.forEach((p) => {
+      expect(p.L_City.trim().toLowerCase()).toBe('irvine');
+      expect(p.L_Keyword2).toBeGreaterThanOrEqual(3);
+    });
+    expectSorted(both.map((p) => p.L_SystemPrice), 'asc'); // still in order ACROSS the page break
+    expect(new Set(ids(page1)).size + new Set(ids(page2)).size).toBe(new Set(both.map((p) => p.L_ListingID)).size);
+  });
+
+  test('tie-breaker: many homes share the same beds, yet 5 pages have no repeats', async () => {
+    const seen = [];
+    for (let offset = 0; offset < 100; offset += 20) {
+      const res = await request(app).get('/api/properties').query({ city: 'Irvine', sortBy: 'L_Keyword2', sortOrder: 'desc', limit: 20, offset });
+      seen.push(...ids(res));
+    }
+    expect(seen).toHaveLength(100);
+    expect(new Set(seen).size).toBe(100); // a Set keeps only unique values: 100 → no home appeared twice
+  });
+});
