@@ -1,5 +1,5 @@
 // PropertyDetailPage tests (Week 8): the API client is replaced by a mock, so no backend is needed
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import PropertyDetailPage from './PropertyDetailPage';
 import { fetchPropertyDetail, fetchOpenHouses } from '../api/client';
@@ -100,7 +100,7 @@ test('the Back link returns to the listings page', async () => {
   fetchPropertyDetail.mockResolvedValue(laurelWay);
   renderAt('1118422731');
   await screen.findByText('$3,950,000');
-  screen.getByRole('link', { name: 'Back to listings' }).click();
+  fireEvent.click(screen.getByRole('link', { name: 'Back to listings' })); // fireEvent waits for React's updates (act)
   expect(await screen.findByText('Listings page')).toBeInTheDocument();
 });
 

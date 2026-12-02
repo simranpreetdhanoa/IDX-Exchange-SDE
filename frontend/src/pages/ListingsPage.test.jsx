@@ -11,6 +11,9 @@ beforeEach(() => {
   window.scrollTo = jest.fn(); // the pretend browser page in tests can't really scroll
 });
 
+// Week 9: every request now also sends the sort; "Newest" is the default
+const NEWEST = { sortBy: 'ListingContractDate', sortOrder: 'desc' };
+
 const twoHouses = {
   total: 55212,
   limit: 20,
@@ -30,7 +33,7 @@ test('shows "Loading properties…" first, then the count and the cards', async 
   expect(screen.getAllByRole('article')).toHaveLength(2);
   expect(screen.getByText('1461 Laurel Way')).toBeInTheDocument();
   expect(screen.queryByText('Loading properties…')).not.toBeInTheDocument();
-  expect(fetchProperties).toHaveBeenCalledWith({ limit: 20, offset: 0 });
+  expect(fetchProperties).toHaveBeenCalledWith({ ...NEWEST, limit: 20, offset: 0 });
 });
 
 test('shows the error message when the backend is unreachable', async () => {
@@ -67,7 +70,7 @@ test('Search fetches with only the filled-in filters (empty ones are not sent)',
   fireEvent.change(screen.getByLabelText('Beds'), { target: { value: '3' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
 
-  expect(fetchProperties).toHaveBeenLastCalledWith({ city: 'Irvine', beds: '3', limit: 20, offset: 0 });
+  expect(fetchProperties).toHaveBeenLastCalledWith({ city: 'Irvine', beds: '3', ...NEWEST, limit: 20, offset: 0 });
   expect(await screen.findAllByRole('article')).toHaveLength(2);
 });
 
@@ -82,7 +85,7 @@ test('Clear Filters empties the form and reloads all properties', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
 
   expect(screen.getByLabelText('City')).toHaveValue('');
-  expect(fetchProperties).toHaveBeenLastCalledWith({ limit: 20, offset: 0 });
+  expect(fetchProperties).toHaveBeenLastCalledWith({ ...NEWEST, limit: 20, offset: 0 });
   expect(fetchProperties).toHaveBeenCalledTimes(3); // first load, search, clear
   expect(await screen.findAllByRole('article')).toHaveLength(2);
 });
@@ -180,7 +183,7 @@ test('changing page fetches the right offset and scrolls to the top', async () =
 
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-  expect(fetchProperties).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
+  expect(fetchProperties).toHaveBeenLastCalledWith({ ...NEWEST, limit: 20, offset: 20 });
   expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   expect(await screen.findByText('Home 21')).toBeInTheDocument();
 });
@@ -195,7 +198,7 @@ test('changing page keeps the active filters', async () => {
   await screen.findAllByRole('article');
   fireEvent.click(screen.getByRole('button', { name: 'Page 3' }));
 
-  expect(fetchProperties).toHaveBeenLastCalledWith({ city: 'Irvine', limit: 20, offset: 40 });
+  expect(fetchProperties).toHaveBeenLastCalledWith({ city: 'Irvine', ...NEWEST, limit: 20, offset: 40 });
   await screen.findAllByRole('article');
   expect(screen.getByLabelText('City')).toHaveValue('Irvine');
 });
@@ -208,7 +211,7 @@ test('changing page ignores text that was typed but not searched yet', async () 
   fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Irvine' } });
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-  expect(fetchProperties).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
+  expect(fetchProperties).toHaveBeenLastCalledWith({ ...NEWEST, limit: 20, offset: 20 });
   await screen.findAllByRole('article');
 });
 
@@ -224,7 +227,7 @@ test('applying new filters goes back to page 1, with one request', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
 
   expect(fetchProperties).toHaveBeenCalledTimes(1); // the page and the filters change together
-  expect(fetchProperties).toHaveBeenCalledWith({ city: 'Irvine', limit: 20, offset: 0 });
+  expect(fetchProperties).toHaveBeenCalledWith({ city: 'Irvine', ...NEWEST, limit: 20, offset: 0 });
   expect(await screen.findByText('Showing 1-20 of 50 properties')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page');
 });
@@ -238,7 +241,7 @@ test('Clear Filters also goes back to page 1', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
 
-  expect(fetchProperties).toHaveBeenLastCalledWith({ limit: 20, offset: 0 });
+  expect(fetchProperties).toHaveBeenLastCalledWith({ ...NEWEST, limit: 20, offset: 0 });
   expect(await screen.findByText('Showing 1-20 of 50 properties')).toBeInTheDocument();
 });
 
@@ -267,4 +270,86 @@ test('ignores a slow page that arrives after a newer page was chosen', async () 
   await act(async () => answerPage2({ total: 50, limit: 20, offset: 20, results: [{ id: 99, L_Address: 'Late home', L_Photos: '' }] }));
   expect(screen.queryByText('Late home')).not.toBeInTheDocument();
   expect(screen.getByText('Showing 1-20 of 50 properties')).toBeInTheDocument();
+});
+
+// ---- Week 9: sorting ----
+const PRICE_HIGH = { sortBy: 'L_SystemPrice', sortOrder: 'desc' };
+
+test('the dropdown starts on Newest and changing it fetches the new sort', async () => {
+  fetchProperties.mockImplementation((params) => pageOf(50, params));
+  render(<ListingsPage />, { wrapper: MemoryRouter });
+  await screen.findAllByRole('article');
+  expect(screen.getByLabelText('Sort by')).toHaveValue('newest');
+
+  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'price-desc' } });
+
+  expect(fetchProperties).toHaveBeenLastCalledWith({ ...PRICE_HIGH, limit: 20, offset: 0 });
+  expect(screen.getByLabelText('Sort by')).toHaveValue('price-desc');
+  await screen.findAllByRole('article');
+});
+
+test('changing the sort goes back to page 1, with one request', async () => {
+  fetchProperties.mockImplementation((params) => pageOf(50, params));
+  render(<ListingsPage />, { wrapper: MemoryRouter });
+  await screen.findAllByRole('article');
+  fireEvent.click(screen.getByRole('button', { name: 'Page 3' }));
+  await screen.findByText('Showing 41-50 of 50 properties');
+  fetchProperties.mockClear();
+
+  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'price-desc' } });
+
+  expect(fetchProperties).toHaveBeenCalledTimes(1); // the page and the sort change together
+  expect(fetchProperties).toHaveBeenCalledWith({ ...PRICE_HIGH, limit: 20, offset: 0 });
+  expect(await screen.findByText('Showing 1-20 of 50 properties')).toBeInTheDocument();
+});
+
+test('changing page keeps the sort', async () => {
+  fetchProperties.mockImplementation((params) => pageOf(50, params));
+  render(<ListingsPage />, { wrapper: MemoryRouter });
+  await screen.findAllByRole('article');
+  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'price-desc' } });
+  await screen.findAllByRole('article');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+
+  expect(fetchProperties).toHaveBeenLastCalledWith({ ...PRICE_HIGH, limit: 20, offset: 20 });
+  await screen.findAllByRole('article');
+  expect(screen.getByLabelText('Sort by')).toHaveValue('price-desc');
+});
+
+test('changing the sort keeps the active filters', async () => {
+  fetchProperties.mockImplementation((params) => pageOf(50, params));
+  render(<ListingsPage />, { wrapper: MemoryRouter });
+  await screen.findAllByRole('article');
+  fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Irvine' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await screen.findAllByRole('article');
+
+  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'price-desc' } });
+
+  expect(fetchProperties).toHaveBeenLastCalledWith({ city: 'Irvine', ...PRICE_HIGH, limit: 20, offset: 0 });
+  await screen.findAllByRole('article');
+});
+
+test('Search and Clear Filters reset the sort to Newest', async () => {
+  fetchProperties.mockImplementation((params) => pageOf(50, params));
+  render(<ListingsPage />, { wrapper: MemoryRouter });
+  await screen.findAllByRole('article');
+
+  // Search resets it
+  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'beds-desc' } });
+  await screen.findAllByRole('article');
+  fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Irvine' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(screen.getByLabelText('Sort by')).toHaveValue('newest');
+  expect(fetchProperties).toHaveBeenLastCalledWith({ city: 'Irvine', ...NEWEST, limit: 20, offset: 0 });
+  await screen.findAllByRole('article');
+
+  // Clear resets it
+  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'price-asc' } });
+  await screen.findAllByRole('article');
+  fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
+  expect(screen.getByLabelText('Sort by')).toHaveValue('newest');
+  expect(fetchProperties).toHaveBeenLastCalledWith({ ...NEWEST, limit: 20, offset: 0 });
+  await screen.findAllByRole('article');
 });
