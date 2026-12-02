@@ -70,6 +70,16 @@ SET @sql := IF(@missing, 'CREATE INDEX idx_city_price ON rets_property (L_City, 
   'SELECT ''idx_city_price already exists'' AS note');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- ---------- Week 9: counting ----------
+-- Price + beds + baths (a COVERING index): every search also runs SELECT COUNT(*) with the same filters.
+-- With only idx_price, "3+ beds, $500k–$1M" fetched 22,837 full rows just to check beds (~500–600 ms).
+-- With all three number filters in one index, MySQL checks them inside the index and fetches no rows.
+SET @missing := (SELECT COUNT(*) = 0 FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rets_property' AND INDEX_NAME = 'idx_price_beds_baths');
+SET @sql := IF(@missing, 'CREATE INDEX idx_price_beds_baths ON rets_property (L_SystemPrice, L_Keyword2, LM_Dec_3)',
+  'SELECT ''idx_price_beds_baths already exists'' AS note');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 -- ---------- Week 9: sorting ----------
 -- The API sorts with "ORDER BY <column> <dir>, id <dir>". An index on (column, id) stores rows already in that
 -- order, so MySQL reads the first 20 entries and stops: no full table scan, no "Using filesort".
