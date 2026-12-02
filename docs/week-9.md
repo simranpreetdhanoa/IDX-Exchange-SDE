@@ -1,6 +1,6 @@
 # Week 9 — Sorting and performance
 
-> 🚧 Final check done. Next: README and pull request.
+> ✅ Done.
 
 ## Goal
 Let users sort the listings, keep pagination stable while sorting, then make the slow queries fast (Option 1: Sorting).
@@ -29,7 +29,7 @@ Let users sort the listings, keep pagination stable while sorting, then make the
 | 9 | React Error Boundary | ✅ +4 tests (244); 3 Chrome checks |
 | 10 | Fix console warnings | ✅ 3 found (2 backend, 1 frontend), 0 left |
 | 11 | Final check | ✅ all items; found + fixed a 614 ms count query |
-| 12 | Notes, README, commit, pull request | ⏳ |
+| 12 | Notes, README, commit, pull request | ✅ |
 | 13 | Quiz | ⏳ |
 
 ### Words to know

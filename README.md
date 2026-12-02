@@ -3,9 +3,11 @@
 A Zillow/Redfin-style property search app built on real MLS (Multiple Listing Service) data.
 This repository contains:
 - the **backend** (in `backend/`): a REST API that lets you search California property listings by
-  city, ZIP code, price, bedrooms and bathrooms, view a single property, and see its upcoming open houses
+  city, ZIP code, price, bedrooms and bathrooms, sort them (price, date listed, size, bedrooms), view a single
+  property, and see its upcoming open houses
 - the **frontend** (in `frontend/`): a React app that shows the listings as a grid of property cards,
-  with a filter form (city, ZIP code, price range, beds, baths), a Clear Filters button and page controls.
+  with a filter form (city, ZIP code, price range, beds, baths), a Clear Filters button, a "Sort by" dropdown and
+  page controls.
   Clicking a card opens that home's detail page: photo gallery, details, open houses and a map
 
 ---
@@ -66,12 +68,15 @@ only part that knows the database password, checks every request, and decides wh
 │   ├── app.js               # Builds the Express app: request logger, CORS, routes, 404 and error handlers
 │   ├── server.js            # Starts the app on port 5000
 │   ├── db.js                # MySQL connection pool (reads settings from .env)
+│   ├── middleware/
+│   │   └── requestLogger.js # One log line per request: method, URL, status, ms; ⚠️ SLOW over 500 ms; CLOSED if the client left
 │   ├── routes/
 │   │   └── properties.js    # /api/properties endpoints + listing ID validation
 │   ├── __tests__/
-│   │   └── properties.test.js  # Supertest tests for every endpoint
+│   │   ├── properties.test.js     # Supertest tests for every endpoint (incl. sorting)
+│   │   └── requestLogger.test.js  # Logger tests (pretend request + pretend clock, no database)
 │   ├── sql/
-│   │   └── indexes.sql      # Database indexes for fast searching
+│   │   └── indexes.sql      # Database indexes for searching, sorting and counting (safe to re-run)
 │   ├── .env.example         # Template for your .env file (placeholders only)
 │   └── package.json
 ├── frontend/
@@ -90,15 +95,18 @@ only part that knows the database password, checks every request, and decides wh
 │   │   ├── hooks/usePhotoList.js        # Shared by carousel and gallery: current photo, skips broken links
 │   │   ├── components/PropertyMap.jsx   # Google map (iframe) + Get Directions (+ PropertyMap.test.jsx)
 │   │   ├── components/OpenHouses.jsx    # Date, times and remarks (from all_data) (+ OpenHouses.test.jsx)
+│   │   ├── utils/sort.js                # The 5 "Sort by" options → sortBy/sortOrder (+ sort.test.js)
+│   │   ├── components/SortDropdown.jsx  # The "Sort by" dropdown (+ SortDropdown.test.jsx)
+│   │   ├── components/ErrorBoundary.jsx # Friendly "Something went wrong" screen instead of a blank page (+ test)
 │   │   ├── env.js                       # Reads VITE_GOOGLE_MAPS_API_KEY (tests use test/envMock.js)
-│   │   ├── App.jsx                      # Routes: / → ListingsPage, /property/:id → PropertyDetailPage
+│   │   ├── App.jsx                      # Routes (/ and /property/:id) inside the ErrorBoundary
 │   │   └── main.jsx                     # Starts React inside BrowserRouter
 │   ├── .env.example                     # Template for frontend/.env (Google Maps key, no value)
 │   ├── vite.config.js                   # Port 3000 + /api proxy
 │   ├── jest.config.js, jest.setup.js    # Jest settings (pretend browser page, extra checks)
 │   ├── babel.config.cjs                 # Lets Jest read JSX (Vite doesn't use it)
 │   └── package.json
-├── docs/                    # Weekly notes (week-1.md … week-8.md), milestone-log.md, images/
+├── docs/                    # Weekly notes (week-1.md … week-9.md), milestone-log.md, images/
 ├── README.md
 └── .gitignore               # Keeps .env and node_modules out of git (for every folder)
 ```
@@ -143,19 +151,17 @@ docker exec -i idx-mysql-local sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" ret
 ```
 These commands use the password you set in step 3, so you don't have to type it. Each import can take a few minutes.
 
-### 5. Add the search indexes
-Open a MySQL shell:
+### 5. Add the indexes
+From the project folder (`IDX-Exchange-SDE/`):
 ```bash
-docker exec -it idx-mysql-local mysql -u root -p rets
+docker exec -i idx-mysql-local sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" rets' < backend/sql/indexes.sql
 ```
-Then run:
-```sql
-SET SESSION sql_mode = '';
-```
-and paste the `CREATE INDEX` statements from [`backend/sql/indexes.sql`](backend/sql/indexes.sql), **removing the words
-`IF NOT EXISTS`** from each one. Type `exit` when done.
-> Why: MySQL 8 rejects `CREATE INDEX IF NOT EXISTS`, and its strict mode rejects some old column
-> defaults in the imported table (Error 1067). See [Known issues](#-known-issues-and-future-improvements).
+It takes a few seconds and creates 11 indexes (filters, sorting and counting). **It's safe to run again:** each
+index is only created if it's missing; existing ones print "… already exists". Without these indexes the app still
+works, but sorting and some searches take 1–5 seconds instead of milliseconds.
+> MySQL 8 has no `CREATE INDEX IF NOT EXISTS`, so [`backend/sql/indexes.sql`](backend/sql/indexes.sql) checks
+> `information_schema.STATISTICS` first.
+> If you get `Access denied`, the container's root password is different from the one it was created with.
 
 ### 6. Create your `.env` file
 Still inside the `backend/` folder:
@@ -174,8 +180,14 @@ You should see `Server listening on http://localhost:5000`. In a second terminal
 curl http://localhost:5000/api/health
 # {"status":"ok","database":"connected"}
 ```
-Every request is logged in the first terminal, e.g.
-`[2026-10-14T10:23:25.721Z] GET /api/health 200 - 26ms`. Stop the server with `Ctrl + C`.
+Every request is logged in the first terminal with its time in ms, e.g.
+```
+[2026-12-02T03:49:09.067Z] GET /api/health 200 - 34ms
+[2026-12-02T03:49:09.136Z] GET /slow 200 - 604ms ⚠️ SLOW (over 500ms)
+[2026-12-02T03:49:09.130Z] GET /api/properties?limit=100&city=Los%20Angeles CLOSED - 6ms
+```
+Requests over 500 ms are marked **SLOW**; **CLOSED** means the browser left before the answer was sent.
+Stop the server with `Ctrl + C`.
 
 ### 8. Run the frontend
 Keep the API running, and in a **new terminal**:
@@ -190,11 +202,14 @@ Console, enable the **Maps Embed API**, create an API key, and restrict it to `h
 Maps Embed API only. **Never commit `.env`.** Without a key, the app still works; the map shows a grey
 "Map unavailable" box. Restart `npm run dev` after changing `.env` (Vite reads it only at startup).
 
-Open **http://localhost:3000**. You should see "Showing 20 of 55,212 properties" and a grid of cards.
+Open **http://localhost:3000**. You should see "Showing 1-20 of 55,212 properties" and a grid of cards (newest first).
 If the API isn't running, the page shows: *"Couldn't load properties. Cannot reach the backend…"*
 
-Try the filters: type a city (e.g. `Irvine`) and click **Search** → "Showing 20 of 723 properties".
+Try the filters: type a city (e.g. `Irvine`) and click **Search** → "Showing 1-20 of 723 properties".
 **Clear Filters** empties the form and shows all 55,212 again.
+
+Try **Sort by**: Newest (default), Price low → high, Price high → low, Largest sqft, Most beds. Changing the sort
+goes back to page 1; changing the page keeps the sort; Search and Clear Filters reset it to Newest.
 
 Click a card → its detail page opens at `/property/<listing ID>` (e.g. `/property/1118381441`), with a photo
 gallery, details, open houses and a map. **← Back** returns to the listings.
@@ -207,8 +222,8 @@ Both parts have automatic tests that run with `npm test` (the tools from the int
 
 | Part | Tools | Tests | What they check |
 |---|---|---|---|
-| Backend | Jest + Supertest | 14 | Every endpoint: health, property (200/404/400), open houses, search filters and validation, unknown routes |
-| Frontend | Jest + React Testing Library | 230 | Photo parsing and formatting, the API client, the property card and carousel, filters, pagination, the listings page, the detail page (incl. invalid IDs), gallery and lightbox (Escape, arrows), map and Get Directions, open houses (incl. remarks from `all_data`) |
+| Backend | Jest + Supertest | 25 | Every endpoint: health, property (200/404/400), open houses, search filters and validation, sorting (whitelist, 400s, tie-breaker, sort + filters + pages), unknown routes; the request logger (SLOW, CLOSED) |
+| Frontend | Jest + React Testing Library | 244 | Photo parsing and formatting, the API client, the property card and carousel, filters, pagination, the listings page, the detail page (incl. invalid IDs), gallery and lightbox (Escape, arrows), map and Get Directions, open houses (incl. remarks from `all_data`), the "Sort by" dropdown and its page rules, the Error Boundary (with components that crash on purpose) |
 
 ```bash
 # backend — MySQL (Docker) must be running; the tests use the real database
@@ -219,10 +234,10 @@ npm test
 cd frontend
 npm test
 ```
-Expected: `Tests: 14 passed, 14 total` and `Tests: 230 passed, 230 total`.
+Expected: `Tests: 25 passed, 25 total` and `Tests: 244 passed, 244 total`.
 
-> The backend test output starts with a harmless `console.error` box: it's dotenv's
-> "injected env from .env" message, not a failing test.
+> Jest hides console messages when it runs several test files. To check for warnings, run `npx jest --verbose`
+> (expected: no `console.error` / `console.warn` lines).
 
 ---
 
@@ -233,7 +248,7 @@ Base URL: `http://localhost:5000/api` · All responses are JSON.
 | Method | Endpoint | What it does | Status codes |
 |---|---|---|---|
 | GET | `/health` | Checks the API can reach the database | 200, 500 |
-| GET | `/properties` | Searches properties with filters and pagination | 200, 400, 500 |
+| GET | `/properties` | Searches properties with filters, sorting and pagination | 200, 400, 500 |
 | GET | `/properties/:id` | Returns one property by listing ID | 200, 400, 404, 500 |
 | GET | `/properties/:id/openhouses` | Returns a property's open houses, sorted by date then start time | 200, 400, 404, 500 |
 
@@ -257,6 +272,8 @@ curl http://localhost:5000/api/health
 | `baths` | `2` | At least this many bathrooms |
 | `limit` | `20` | Results per page, 1–100 (default 20) |
 | `offset` | `40` | Number of results to skip (default 0) — `offset=40&limit=20` is page 3 |
+| `sortBy` | `L_SystemPrice` | Sort column: `L_SystemPrice` (price), `ListingContractDate` (date listed), `LM_Int2_3` (sqft), `L_Keyword2` (beds). Default `ListingContractDate` |
+| `sortOrder` | `desc` | `asc` (low → high) or `desc` (high → low). Default `desc` |
 
 ```bash
 curl "http://localhost:5000/api/properties?city=Mountain%20House&beds=5&limit=1"
@@ -267,15 +284,30 @@ curl "http://localhost:5000/api/properties?city=Mountain%20House&beds=5&limit=1"
   "limit": 1,
   "offset": 0,
   "results": [
-    { "L_ListingID": "1118381441", "L_Address": "349 E Gobind Blvd", "L_City": "Mountain House",
-      "L_SystemPrice": 1122426, "L_Keyword2": 5, "LM_Dec_3": "4.0", "...": "..." }
+    { "L_ListingID": "1189442018", "L_Address": "434 W San Juan Dr", "L_City": "Mountain House",
+      "L_SystemPrice": 999999, "L_Keyword2": 5, "LM_Dec_3": "3.0", "...": "..." }
   ]
 }
 ```
+Sorting (most expensive Irvine homes first):
+```bash
+curl "http://localhost:5000/api/properties?city=Irvine&sortBy=L_SystemPrice&sortOrder=desc&limit=2"
+```
+```json
+{ "total": 723, "limit": 2, "offset": 0,
+  "results": [ { "L_ListingID": "1171972504", "L_Address": "76 Golden Eagle", "L_SystemPrice": 33500000, "...": "..." },
+               { "L_ListingID": "1189564470", "L_Address": "31 Blue Heron", "L_SystemPrice": 17998000, "...": "..." } ] }
+```
+- Results are always ordered: without `sortBy`, newest listings come first.
+- Homes with the same value are ordered by `id` as a tie-breaker, so pages never repeat or skip a home.
+- `sortBy` must be one of the 4 columns above (a whitelist), because column names can't be sent as `?` placeholders.
+
 **400** examples:
 - `?limit=500` → `{ "error": "limit must be an integer between 1 and 100" }`
 - `?minPrice=abc` → `{ "error": "minPrice must be a valid non-negative number" }`
 - `?minPrice=900000&maxPrice=100000` → `{ "error": "minPrice cannot be greater than maxPrice" }`
+- `?sortBy=price` → `{ "error": "sortBy must be one of: L_SystemPrice, ListingContractDate, LM_Int2_3, L_Keyword2" }`
+- `?sortOrder=up` → `{ "error": "sortOrder must be asc or desc" }`
 
 ### `GET /properties/:id`
 `:id` is the **listing ID** (`L_ListingID`): digits only, up to 20 characters.
@@ -360,7 +392,7 @@ values; there is **no foreign key** enforcing it (see Known issues).
 - [x] **Week 6** — Filters UI: PropertyFilters form, search and clear, "no results" message, race-condition fix, first unit tests ([notes](docs/week-6.md))
 - [x] **Week 7** — Pagination: page controls with ellipsis, results summary, filters and pages working together, repeated page number fix, component tests ([notes](docs/week-7.md))
 - [x] **Week 8** — Property detail page: routing, photo carousel and gallery with lightbox, Google map and directions, open houses with remarks ([notes](docs/week-8.md))
-- [ ] **Week 9** — Sorting and performance: sort dropdown, safe `sortBy`/`sortOrder`, stable pagination; indexes, slow-request logging, Error Boundary ([notes](docs/week-9.md))
+- [x] **Week 9** — Sorting and performance: sort dropdown, safe `sortBy`/`sortOrder`, stable pagination; EXPLAIN, sort and covering indexes (searches 1–5 s → under 20 ms), slow/cancelled request logging, Error Boundary, zero console warnings ([notes](docs/week-9.md))
 - [ ] **Week 10**
 - [ ] **Week 11**
 - [ ] **Week 12**
@@ -389,8 +421,10 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
   check it before sending.
 - **Not covered by automatic tests:** the hover effect, running on port 3000, the real Google map (tests use a
   fake key) and thumbnail-strip scrolling (Jest can't scroll). All checked by hand in Chrome.
-- **`backend/sql/indexes.sql` doesn't run as-is on MySQL 8:** it uses `CREATE INDEX IF NOT EXISTS` and doesn't
-  turn off strict mode first (see setup step 5 for the workaround).
+- **Odd values at the top of sorted lists:** e.g. a $100 and a $400,000,000 price, 236,022 sqft, 52 beds —
+  probably data entry errors.
+- **Duplicate indexes:** `idx_L_City` = `idx_city` and `idx_L_Zip` = `idx_zip` (wasted space, nothing breaks).
+- **Indexes are required for speed:** without `indexes.sql`, sorting and some searches take 1–5 seconds.
 - **Dates** come back as UTC timestamps (e.g. `2026-09-20T07:00:00.000Z`) instead of plain dates.
 - **Data quality:** ~1,300 open houses point to properties that don't exist ("orphans"), and 3 listing
   IDs appear twice in `rets_property`.
@@ -399,13 +433,13 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
 - Error responses use slightly different shapes across endpoints.
 
 **Future improvements**
-- Fix `backend/sql/indexes.sql` so it runs on MySQL 8 without edits.
+- Check and clean the odd price / sqft / beds values; remove the duplicate indexes.
 - Return plain dates (`dateStrings` option in `db.js`).
 - Clean up orphan open houses and duplicates, convert `rets_openhouse` to InnoDB, add a foreign key.
 - Use one consistent error format and hide internal error details in `/api/health`.
 - Check min price > max price in the filter form before calling the API.
-- Put the filters and page number in the URL (e.g. `?city=Irvine&page=3`) so a search can be shared, and
-  Back from a detail page returns to the same page.
+- Put the filters, sort and page number in the URL (e.g. `?city=Irvine&sort=price-desc&page=3`) so a search can be
+  shared, and Back from a detail page returns to the same page.
 - Refresh the photo links from the data provider, and check suspicious map coordinates.
 - Keyboard ← / → on the gallery, not only in the lightbox.
 - Upgrade nodemon to clear the `npm audit` warnings.
