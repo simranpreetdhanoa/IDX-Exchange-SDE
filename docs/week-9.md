@@ -1,6 +1,6 @@
 # Week 9 — Sorting and performance
 
-> 🚧 In progress. Part A done; Part B done. Next: final check.
+> 🚧 Final check done. Next: README and pull request.
 
 ## Goal
 Let users sort the listings, keep pagination stable while sorting, then make the slow queries fast (Option 1: Sorting).
@@ -28,7 +28,7 @@ Let users sort the listings, keep pagination stable while sorting, then make the
 | 8 | Request logger: ms + slow requests (> 500 ms) | ✅ + CLOSED requests; +4 tests (25); flaky test found and fixed |
 | 9 | React Error Boundary | ✅ +4 tests (244); 3 Chrome checks |
 | 10 | Fix console warnings | ✅ 3 found (2 backend, 1 frontend), 0 left |
-| 11 | Final check | ⏳ |
+| 11 | Final check | ✅ all items; found + fixed a 614 ms count query |
 | 12 | Notes, README, commit, pull request | ⏳ |
 | 13 | Quiz | ⏳ |
 
@@ -236,6 +236,8 @@ Run 1: created the 2 new indexes (1.8 s). Run 2: "already exists" × 9, nothing 
 | 3+ beds, $500k–$1M | Sqft ↓ | 964 ms | 1,022 ms | **18.6 ms** | idx_sort_sqft |
 | 3+ beds, $500k–$1M | Beds ↓ | 1,012 ms | 1.1 ms | **1.0 ms** | idx_beds |
 
+| 3+ beds, $500k–$1M | **COUNT(*)** (every search runs it) | 491–621 ms | — | **5.6 ms** (Step 11) | idx_price_beds_baths (covering) |
+
 Through the API: home page **2.45 s → 0.037 s**; Largest sqft ~2 s → 0.012 s.
 (The Los Angeles jump after Part 1 was gone after Part 2; likely measurement noise, not confirmed.)
 
@@ -342,6 +344,55 @@ it for you; a raw `.click()` doesn't, so the test could check too early. (Like a
 **After (with `--verbose`):** backend 25/25, **0** console messages; frontend 244/244, **0** console messages.
 `/api/health` → connected, and `db.js` alone still loads `.env` (55,212 rows).
 
+## Step 11 — Final check
+Everything re-checked from scratch on the final code: tests (JSON report, so every test is listed by name), every rule
+through the real API, the speed of the whole request, `indexes.sql`, and 8 Chrome checks.
+
+### Part A — sorting
+| # | Item | | Evidence |
+|---|---|---|---|
+| 1 | Real column names + samples + NULL counts | ✅ | `L_SystemPrice` (0 NULLs), `ListingContractDate` (0), `LM_Int2_3` (92), `L_Keyword2` (104); tie-breaker `id` |
+| 2 | Whitelist, asc/desc, anything else → 400 | ✅ | 5 sorts in order; `price`, `L_City`, `(SELECT SLEEP(10))`, `up`, `asc;DROP` → 400 in 0–1 ms |
+| 2 | `id` tie-breaker | ✅ | 5 pages of Irvine by beds: 100 read, 100 unique |
+| 3 | Backend tests | ✅ | 7 sorting tests; 25/25 × 3 runs |
+| 4 | Dropdown rules | ✅ | Chrome: Newest default (55,212); Price ↓ page 2 keeps the sort; Largest sqft → page 1 (236,022 first); Search Irvine → 723 + Newest; Clear → 55,212 + Newest |
+| 5 | Frontend tests | ✅ | 14 Week 9 tests; 244/244 |
+
+### Part B — performance
+| # | Item | | Evidence |
+|---|---|---|---|
+| 6 | EXPLAIN / EXPLAIN ANALYZE | ✅ | Step 6 |
+| 7 | Indexes, `IF NOT EXISTS` fixed, before/after | ✅ | 4 new indexes; `indexes.sql` run twice → "already exists" × 11 |
+| 8 | Logger (ms, SLOW, CLOSED) | ✅ | 4 tests (Step 8) |
+| 9 | Error Boundary | ✅ | 4 tests, 3 Chrome checks (Step 9) |
+| 10 | Console warnings | ✅ | `--verbose`: 0 and 0; Chrome console: no red/yellow after detail → Back |
+
+### Weeks 5–8 still work
+Filters (API: Irvine 92618 $500k–2M 3bd 2ba → 143; Chrome: Irvine → 723) ✅ · pagination (offset 40) ✅ ·
+detail + photos + map (1118422731) ✅ · open house remarks (1118381441) ✅ · Back link ✅ · 400/404 codes (5 checks) ✅
+
+### Found and fixed: a 614 ms filter search
+Through the API, `beds=3&minPrice=500000&maxPrice=1000000` took **614 ms** (over our 500 ms line). The data query was
+0.2 ms — the **count** query (`SELECT COUNT(*)`, run on every search for "Showing … of N") took 491–621 ms:
+```
+Index range scan using idx_price over (500000 <= L_SystemPrice <= 1000000)  rows=22837
+Filter: (L_Keyword2 >= 3)                                                  rows=16176
+```
+`idx_price` only holds price, so MySQL fetched **22,837 full rows** just to check beds.
+(Like a catalogue that only lists prices: to count books with 3+ chapters you open every book.)
+My Step 7 benchmark timed only the data query — the lesson: measure the **whole request**.
+
+**Fix:** `idx_price_beds_baths (L_SystemPrice, L_Keyword2, LM_Dec_3)` — a **covering index**: it holds every column
+the count needs, so no rows are fetched.
+| Count | Before | After |
+|---|---|---|
+| 3+ beds, $500k–$1M | 491–621 ms | **5.6 ms** |
+| 2+ baths, $500k–$1M | — | 7.2 ms |
+| 3+ beds, 2+ baths, $500k–$1M | — | 8.8 ms |
+| 3+ beds, min $300k | — | 11.3 ms |
+The data-query benchmark was unchanged (the new index didn't take over any plan). Through the API, 9 common
+searches now take **5–15 ms**; the 614 ms one → **8 ms**.
+
 ## Problems we hit
 | Problem | Cause | Fix |
 |---|---|---|
@@ -356,6 +407,7 @@ it for you; a raw `.click()` doesn't, so the test could check too early. (Like a
 | Flaky test (5 s timeout) | `prefer_ordering_index` walked idx_price through 34,886 homes for city + Price ↑ + small page | `idx_city_lower_price` + targeted optimizer hint |
 | My Step 7 benchmark missed it | Its Irvine row had a price range; city + Price ↑ alone wasn't tested | Corrected; test every filter + sort combination you claim |
 | Test output looked clean but hid 3 messages | Jest hides console output when running many files | Run with `--verbose` |
+| Filter search took 614 ms | COUNT(*) used idx_price, then fetched 22,837 rows to check beds | Covering index `idx_price_beds_baths` |
 
 ## Questions my supervisor may ask
 - **Why can't `ORDER BY` use `?`** → `?` becomes a quoted value; `'L_SystemPrice'` is text, not the column.
@@ -378,7 +430,9 @@ it for you; a raw `.click()` doesn't, so the test could check too early. (Like a
 - **Why `key={location.pathname}`?** → A new address gives a fresh boundary; without it the friendly screen stuck after going Back.
 - **What is `act()`?** → React's "finish all screen updates before the test checks". `fireEvent` does it; a raw `.click()` doesn't.
 - **Why did a clean test run hide warnings?** → Jest hides console output when running many files; `--verbose` showed 3 messages.
+- **What is a covering index?** → An index that contains every column the query needs, so MySQL never has to fetch the rows.
 
 ## Still to do / ask
-- The final check (Step 11), README, pull request.
+- README, pull request.
+- Duplicate indexes (`idx_L_City` = `idx_city`, `idx_L_Zip` = `idx_zip`) — wasted space; not fixed.
 - **Ask:** odd values ($100 / $400M prices, 236,022 sqft, 52 beds) show at the top of sorted lists — clean the data?
