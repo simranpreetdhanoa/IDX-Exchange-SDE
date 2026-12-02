@@ -360,7 +360,7 @@ values; there is **no foreign key** enforcing it (see Known issues).
 - [x] **Week 6** — Filters UI: PropertyFilters form, search and clear, "no results" message, race-condition fix, first unit tests ([notes](docs/week-6.md))
 - [x] **Week 7** — Pagination: page controls with ellipsis, results summary, filters and pages working together, repeated page number fix, component tests ([notes](docs/week-7.md))
 - [x] **Week 8** — Property detail page: routing, photo carousel and gallery with lightbox, Google map and directions, open houses with remarks ([notes](docs/week-8.md))
-- [ ] **Week 9**
+- [ ] **Week 9** — Sorting and performance: sort dropdown, safe `sortBy`/`sortOrder`, stable pagination; indexes, slow-request logging, Error Boundary ([notes](docs/week-9.md))
 - [ ] **Week 10**
 - [ ] **Week 11**
 - [ ] **Week 12**
