@@ -1,6 +1,6 @@
 # Week 9 — Sorting and performance
 
-> 🚧 In progress. Part A done; Part B: Steps 6–9 done.
+> 🚧 In progress. Part A done; Part B done. Next: final check.
 
 ## Goal
 Let users sort the listings, keep pagination stable while sorting, then make the slow queries fast (Option 1: Sorting).
@@ -27,7 +27,7 @@ Let users sort the listings, keep pagination stable while sorting, then make the
 | 7 | Composite indexes + before/after timings | ✅ 7 slow combinations (1–2 s) → all under 20 ms |
 | 8 | Request logger: ms + slow requests (> 500 ms) | ✅ + CLOSED requests; +4 tests (25); flaky test found and fixed |
 | 9 | React Error Boundary | ✅ +4 tests (244); 3 Chrome checks |
-| 10 | Fix console warnings | ⏳ |
+| 10 | Fix console warnings | ✅ 3 found (2 backend, 1 frontend), 0 left |
 | 11 | Final check | ⏳ |
 | 12 | Notes, README, commit, pull request | ⏳ |
 | 13 | Quiz | ⏳ |
@@ -323,6 +323,25 @@ shows the friendly screen and going to `/` clears it.
 `/property/1118381441?crash` → pink "Something went wrong" ✅; console shows `Page crashed: Error: Test crash…` ✅;
 Back to listings → normal listings page ✅.
 
+## Step 10 — Console warnings (`backend/app.js`, `backend/db.js`, `frontend/src/pages/PropertyDetailPage.test.jsx`)
+**Discovery:** a normal `npx jest` printed only the 6-line summary — it looked clean. But Jest **hides console output
+when it runs several test files at once**; `--verbose` shows it. (With one file, verbose is on automatically — that's
+why we'd seen the dotenv box before.)
+
+| # | Where | Message | Cause | Fix |
+|---|---|---|---|---|
+| 1–2 | Backend tests | `◇ injected env (6) from .env`, `◇ injected env (0) from .env` | dotenv 18 announces every load; `.env` is loaded in `app.js` **and** `db.js` (the 2nd finds nothing new → 0). Only a count, never the values | `require('dotenv').config({ quiet: true })` in both (db.js is also used alone by tests and scripts, so it keeps its own load) |
+| 3 | Frontend tests | `An update to MemoryRouter inside a test was not wrapped in act(...)` | `PropertyDetailPage.test.jsx` line 103 used the raw `.click()` | `fireEvent.click(...)` — it wraps the click in `act()` |
+
+**`act()`:** React's "wait until every screen update from this action is finished before checking". `fireEvent` does
+it for you; a raw `.click()` doesn't, so the test could check too early. (Like asking "is the cake done?" while the oven's still on.)
+
+**Browser console** (listings reload, detail page, map, lightbox + Escape): only Vite's `[vite] connected` messages
+(development only) — nothing yellow or red.
+
+**After (with `--verbose`):** backend 25/25, **0** console messages; frontend 244/244, **0** console messages.
+`/api/health` → connected, and `db.js` alone still loads `.env` (55,212 rows).
+
 ## Problems we hit
 | Problem | Cause | Fix |
 |---|---|---|
@@ -336,6 +355,7 @@ Back to listings → normal listings page ✅.
 | Cancelled requests never logged | Logger listened for 'finish' (only fired when the answer was fully sent) | Listen for 'close'; log CLOSED |
 | Flaky test (5 s timeout) | `prefer_ordering_index` walked idx_price through 34,886 homes for city + Price ↑ + small page | `idx_city_lower_price` + targeted optimizer hint |
 | My Step 7 benchmark missed it | Its Irvine row had a price range; city + Price ↑ alone wasn't tested | Corrected; test every filter + sort combination you claim |
+| Test output looked clean but hid 3 messages | Jest hides console output when running many files | Run with `--verbose` |
 
 ## Questions my supervisor may ask
 - **Why can't `ORDER BY` use `?`** → `?` becomes a quoted value; `'L_SystemPrice'` is text, not the column.
@@ -356,7 +376,9 @@ Back to listings → normal listings page ✅.
 - **Why is the Error Boundary a class?** → React has no hook for catching errors while drawing; classes are still the official way.
 - **What doesn't it catch?** → Errors in event handlers (clicks) and in async code (fetch); those are handled with try/catch, like our error boxes.
 - **Why `key={location.pathname}`?** → A new address gives a fresh boundary; without it the friendly screen stuck after going Back.
+- **What is `act()`?** → React's "finish all screen updates before the test checks". `fireEvent` does it; a raw `.click()` doesn't.
+- **Why did a clean test run hide warnings?** → Jest hides console output when running many files; `--verbose` showed 3 messages.
 
 ## Still to do / ask
-- Part B (Step 10), then the final check.
+- The final check (Step 11), README, pull request.
 - **Ask:** odd values ($100 / $400M prices, 236,022 sqft, 52 beds) show at the top of sorted lists — clean the data?
