@@ -448,7 +448,7 @@ full-text index `ft_remarks`. `rets_openhouse` has `PRIMARY (id)`, `idx_L_Listin
 - [x] **Week 8** — Property detail page: routing, photo carousel and gallery with lightbox, Google map and directions, open houses with remarks ([notes](docs/week-8.md))
 - [x] **Week 9** — Sorting and performance: sort dropdown, safe `sortBy`/`sortOrder`, stable pagination; EXPLAIN, sort and covering indexes (searches 1–5 s → under 20 ms), slow/cancelled request logging, Error Boundary, zero console warnings ([notes](docs/week-9.md))
 - [x] **Week 10** — Git workflow and code organization: `develop` + feature branches + PR template, PropTypes on every component (with a test, since React 19 doesn't check them), `env.js` → `utils/`, unused files removed, info/warn logging, `npm run lint` in both folders ([notes](docs/week-10.md))
-- [ ] **Week 11**
+- [x] **Week 11** — Testing and documentation: backend tests with a mocked database pool (run without Docker; real-database tests in `npm run test:integration`), `npm run test:coverage` in both folders (backend routes 80% → 100% lines, frontend components 100%), WHY comments in the tricky code, README rewrite ([notes](docs/week-11.md))
 - [ ] **Week 12**
 
 The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/milestone-log.md).
