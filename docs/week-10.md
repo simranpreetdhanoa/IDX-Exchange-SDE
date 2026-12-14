@@ -10,7 +10,8 @@ folder structure, no unused files or code, proper log levels, and lint in both f
 | 1 | Sync `develop` with `main` | ✅ |
 | 2 | `refactor/proptypes`: PropTypes for every component | ✅ PR #16 (merged into `main` by mistake, see below) |
 | 3 | `refactor/cleanup`: folders, unused files, logging, backend lint | ✅ PR #17 (merged into `main` by mistake, see below) |
-| 4 | `docs/week-10`: these notes + README | ✅ this PR, into `develop` |
+| 4 | `docs/week-10`: these notes + README | ✅ PR #18 (merged into `main` by mistake, see below) |
+| 4b | `docs/week-10-pr-fixes`: correct these notes after PR #18 | ✅ PR into `develop` (the first one done as planned) |
 | 5 | Release PR `develop` → `main` | ✅ |
 
 ### Words to know
@@ -40,10 +41,10 @@ develop      ●──────●────────────●─�
 ```
 What really happened this week:
 ```
-main     ──● PR#15 ──● PR#16 ──● PR#17 ─────────────────────● release PR
-              │         │         │                         ↑
-develop  ─────●(ff)─────●(ff)─────●(ff)── ● docs PR ────────┘
-              ↑         ↑         ↑
+main     ──● PR#15 ──● PR#16 ──● PR#17 ──● PR#18 ───────────────────● release PR
+              │         │         │         │                       ↑
+develop  ─────●(ff)─────●(ff)─────●(ff)─────●(ff)── ● docs fix PR ──┘
+              ↑         ↑         ↑         ↑         (into develop)
           Task 1     fixed by fast-forward after each accidental merge into main
 ```
 (ff = fast-forward: `develop` moved up to `main`'s commit; no force-push, no history rewritten.)
@@ -53,7 +54,8 @@ develop  ─────●(ff)─────●(ff)─────●(ff)─�
 |---|---|---|---|
 | `refactor/proptypes` | prop-types package, PropTypes on all 10 components, a PropTypes test | #16 | `main` ⚠️ (then `develop` fast-forwarded) |
 | `refactor/cleanup` | `env.js` → `utils/`, removed unused files, console.info/warn, backend lint | #17 | `main` ⚠️ (then `develop` fast-forwarded) |
-| `docs/week-10` | These notes, README update, removed the Vite template README | this PR | `develop` |
+| `docs/week-10` | These notes, README update, removed the Vite template README | #18 | `main` ⚠️ (then `develop` fast-forwarded) |
+| `docs/week-10-pr-fixes` | Corrected these notes and the README after #18 | this PR | `develop` ✅ |
 | `develop` → `main` | Release: "Week 10: Git workflow and code organization" | release PR | `main` |
 
 Earlier branches (Weeks 4–9) for reference: `week-4` #1, `docs/readme` #3, `restructure` #4, `week-5` #5,
@@ -67,12 +69,14 @@ Earlier branches (Weeks 4–9) for reference: `week-4` #1, `docs/readme` #3, `re
   `4326dee` Update README with Week 2 and 3 (10-07), `9bd7dcc` docs(readme): close unclosed code blocks (10-14).
 - **PRs #1–#15 targeted `main`:** before Week 10 we didn't use `develop` yet. That includes **#14** (PR template)
   and **#15** (Week 9 notes fixes), which is why Task 1 had to bring them into `develop`.
-- **PRs #16 and #17 were meant for `develop` but were merged into `main`:** GitHub's "new pull request" page starts
-  on the default branch, which is still `main`, and the base wasn't changed. Each time, `develop` was fast-forwarded
+- **PRs #16, #17 and #18 were meant for `develop` but were merged into `main`:** GitHub's "new pull request" page
+  (and the yellow "Compare & pull request" button) starts on the default branch, which was still `main`, and the
+  base wasn't changed. Each time, `develop` was fast-forwarded
   to `main`, so both branches have the same code and nothing was lost or rewritten. Undoing the merges would have
   needed a force-push (not allowed) or extra revert commits on `main`.
-- **Lesson / fix:** set GitHub's default branch to `develop` (Settings → General → Default branch), so new PRs
-  start on `develop` and only the release PR needs `main` chosen by hand.
+- **Fix (done after #18):** GitHub's default branch is now `develop` (Settings → General → Default branch), so new
+  PRs start on `develop` and only the release PR needs `main` chosen by hand. `docs/week-10-pr-fixes` was the first
+  PR merged into `develop` as planned.
 - Since Week 10, no commit has been pushed to `main` directly; everything went through a PR.
 
 ## What we built and why
@@ -120,8 +124,10 @@ SortDropdown.propTypes = {
   - `expect` inside an if/else in the sort test helper → now compares the list with a sorted copy of itself
     (one check, no branch that could be skipped).
 
-### Task 4 — Docs (`docs/week-10`)
+### Task 4 — Docs (`docs/week-10`, PR #18, and `docs/week-10-pr-fixes`)
 These notes, the README (progress, folder structure, `npm run lint`, Git workflow) and the template README removal.
+PR #18 also went to `main`; after `develop` was fast-forwarded, `docs/week-10-pr-fixes` corrected these notes
+and was merged into `develop`, so the release PR had a real change to carry into `main`.
 
 ## How we tested
 | Check | Result |
@@ -139,7 +145,7 @@ These notes, the README (progress, folder structure, `npm run lint`, Git workflo
 | Problem | Cause | Fix |
 |---|---|---|
 | `gh` (GitHub CLI) not installed | No Homebrew on this Mac | PRs created and merged on the GitHub website |
-| PRs #16 and #17 merged into `main` | GitHub's PR page starts on the default branch (`main`) | Fast-forwarded `develop`; set the default branch to `develop` |
+| PRs #16, #17 and #18 merged into `main` | GitHub's PR page starts on the default branch (`main`) | Fast-forwarded `develop` each time; default branch changed to `develop` |
 | PropTypes never warn in the browser | React 19 removed propTypes checking | Test with `PropTypes.checkPropTypes` |
 | `PropTypes.node` rejected real children | prop-types 15.8 doesn't know React 19 elements | Explicit list of allowed types |
 | Lint: unused `next` | Express needs 4 parameters for error handlers | `_next` |
@@ -148,11 +154,11 @@ These notes, the README (progress, folder structure, `npm run lint`, Git workflo
 ## Acceptance criteria — what to say
 - **5+ conventional commits:** "Every Week 10 commit uses `type(scope): description`, e.g.
   `refactor(frontend): move env.js into utils/` and `fix(backend): fix lint warnings…` — more than 10 in total."
-- **3+ feature branches merged into develop:** "`refactor/proptypes`, `refactor/cleanup` and `docs/week-10` all
-  reached `develop`. Honestly, the first two were merged into `main` by mistake and `develop` was fast-forwarded;
-  only `docs/week-10` went through a PR into `develop` as planned."
+- **3+ feature branches merged into develop:** "`refactor/proptypes`, `refactor/cleanup`, `docs/week-10` and
+  `docs/week-10-pr-fixes` all reached `develop`. Honestly, the first three were merged into `main` by mistake and
+  `develop` was fast-forwarded; only `docs/week-10-pr-fixes` went through a PR into `develop` as planned."
 - **No new commits directly to main:** "Nothing was pushed to `main` directly — every change went through a PR.
-  But PRs #16 and #17 targeted `main` instead of `develop`; I've changed the default branch so it won't happen again."
+  But PRs #16, #17 and #18 targeted `main` instead of `develop`; I've changed the default branch so it won't happen again."
 - **PR template exists:** "`.github/pull_request_template.md` fills every new PR with What / Why / How I tested /
   Screenshots / Checklist."
 - **PropertyCard has PropTypes for all props:** "Its one prop, `property`, is described field by field; and since
@@ -227,6 +233,7 @@ These notes, the README (progress, folder structure, `npm run lint`, Git workflo
 
 ## Questions
 - **Why `develop` and `main`?** → `main` always works; `develop` collects finished features until a release.
+- **Why did the PRs go to `main`?** → GitHub starts every new PR on the default branch, and that was `main`.
 - **Why not undo the merges into `main`?** → It needs a force-push (could delete work) or revert commits (more commits on `main`). Fast-forwarding `develop` kept both correct with no rewriting.
 - **Why add PropTypes if React 19 ignores them?** → They document each component's props, and our test still checks them.
 - **Why `_next` if it's unused?** → Express recognises error handlers by their 4 parameters.
@@ -235,5 +242,5 @@ These notes, the README (progress, folder structure, `npm run lint`, Git workflo
 - **Why is `env.js` in `utils/`?** → It's a small helper that reads settings; `utils/` is for small non-React helpers.
 
 ## Still to do / ask
-- Set GitHub's default branch to `develop`.
+- ~~Set GitHub's default branch to `develop`~~ — done after PR #18.
 - Optional: install the GitHub CLI (`gh`) so PRs can be created from the terminal.
