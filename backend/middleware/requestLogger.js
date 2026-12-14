@@ -11,8 +11,12 @@ function requestLogger(req, res, next) {
   res.on('close', () => {
     const duration = Date.now() - start;
     const status = res.writableFinished ? res.statusCode : 'CLOSED'; // writableFinished = the answer was fully sent
-    const slow = duration > SLOW_REQUEST_MS ? ` ⚠️ SLOW (over ${SLOW_REQUEST_MS}ms)` : '';
-    console.log(`[${new Date(start).toISOString()}] ${req.method} ${req.originalUrl} ${status} - ${duration}ms${slow}`);
+    const isSlow = duration > SLOW_REQUEST_MS;
+    const slow = isSlow ? ` ⚠️ SLOW (over ${SLOW_REQUEST_MS}ms)` : '';
+    // Week 10: console.info for normal lines, console.warn for slow ones (before, every line used the same plain log),
+    // so warnings stand out and can be filtered: e.g. "npm start 2>&1 >/dev/null" shows only warnings and errors.
+    const log = isSlow ? console.warn : console.info;
+    log(`[${new Date(start).toISOString()}] ${req.method} ${req.originalUrl} ${status} - ${duration}ms${slow}`);
   });
 
   next();

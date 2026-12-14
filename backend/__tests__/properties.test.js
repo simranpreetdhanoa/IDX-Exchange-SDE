@@ -4,12 +4,16 @@ const request = require('supertest');
 const app = require('../app');
 const pool = require('../db');
 
-// Hide the request logger's lines so the test output stays readable
-beforeAll(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
+// Hide the request logger's lines (console.info, and console.warn for slow ones) so the test output stays readable
+beforeAll(() => {
+  jest.spyOn(console, 'info').mockImplementation(() => {});
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+});
 
 // Close the database connections at the end, or Jest keeps waiting for them
 afterAll(async () => {
-  console.log.mockRestore();
+  console.info.mockRestore();
+  console.warn.mockRestore();
   await pool.end();
 });
 
