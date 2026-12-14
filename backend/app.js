@@ -39,8 +39,10 @@ app.use((req, res) => {
   });
 });
 
-// Global error handler (Week 4): last safety net for any error a route didn't catch
-app.use((err, req, res, next) => {
+// Global error handler (Week 4): last safety net for any error a route didn't catch.
+// Express only treats a function as an error handler if it has 4 parameters, so _next must stay
+// even though it's unused (the "_" tells the linter that's on purpose).
+app.use((err, req, res, _next) => {
   const status = err.status || 500;   // use the error's own status (e.g. 400), otherwise 500
   console.error(`Unhandled error on ${req.method} ${req.originalUrl}:`, err);
   res.status(status).json({ error: status === 500 ? 'Internal Server Error' : 'Bad request' });

@@ -4,12 +4,16 @@ const request = require('supertest');
 const app = require('../app');
 const pool = require('../db');
 
-// Hide the request logger's lines so the test output stays readable
-beforeAll(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
+// Hide the request logger's lines (console.info, and console.warn for slow ones) so the test output stays readable
+beforeAll(() => {
+  jest.spyOn(console, 'info').mockImplementation(() => {});
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+});
 
 // Close the database connections at the end, or Jest keeps waiting for them
 afterAll(async () => {
-  console.log.mockRestore();
+  console.info.mockRestore();
+  console.warn.mockRestore();
   await pool.end();
 });
 
@@ -99,12 +103,11 @@ describe('unknown routes', () => {
 });
 
 describe('GET /api/properties (sorting, week 9)', () => {
-  // Checks every value is >= (asc) or <= (desc) the one before it
+  // Checks the numbers are in order: they must equal a sorted copy of themselves (asc = low → high, desc = high → low).
+  // (Week 10: one check instead of an if/else around expect, which the linter flags because a branch could be skipped.)
   function expectSorted(values, order) {
-    for (let i = 1; i < values.length; i++) {
-      if (order === 'asc') expect(values[i]).toBeGreaterThanOrEqual(values[i - 1]);
-      else expect(values[i]).toBeLessThanOrEqual(values[i - 1]);
-    }
+    const sorted = [...values].sort((a, b) => (order === 'asc' ? a - b : b - a));
+    expect(values).toEqual(sorted);
   }
   const prices = (res) => res.body.results.map((p) => p.L_SystemPrice);
   const dates = (res) => res.body.results.map((p) => new Date(p.ListingContractDate).getTime());
