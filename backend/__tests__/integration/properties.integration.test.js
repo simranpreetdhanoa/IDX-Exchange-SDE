@@ -1,8 +1,10 @@
-// Backend API tests (Week 5 tooling): Supertest sends pretend requests to the Express app
-// without starting a server. Needs MySQL (Docker) running with the rets data.
+// INTEGRATION tests (Week 5, moved here in Week 11): Supertest requests against the REAL database.
+// Needs MySQL (Docker) running with the rets data, so they are NOT part of `npm test`.
+// Run them with: npm run test:integration
+// (`npm test` runs ../properties.routes.test.js instead, with a mocked database.)
 const request = require('supertest');
-const app = require('../app');
-const pool = require('../db');
+const app = require('../../app');
+const pool = require('../../db');
 
 // Hide the request logger's lines (console.info, and console.warn for slow ones) so the test output stays readable
 beforeAll(() => {

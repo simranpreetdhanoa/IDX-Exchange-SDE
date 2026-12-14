@@ -13,7 +13,8 @@ app.use(requestLogger);
 app.use(cors());
 app.use(express.json());
 
-// Health check endpoint
+// Health check: SELECT 1 is the cheapest possible query, so a 200 proves the database is reachable without
+// loading any data. A 500 tells you the API is up but MySQL isn't (e.g. the Docker container is stopped).
 app.get('/api/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
@@ -31,7 +32,8 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/properties', propertiesRouter); //Router with all /api/properties endpoints (search, detail, open houses)
 
 
-// Handle 404 Routes
+// 404 for any other address. It must come AFTER all routes: Express tries handlers in order, so this only runs
+// when nothing above matched.
 app.use((req, res) => {
   res.status(404).json({
     success: false,

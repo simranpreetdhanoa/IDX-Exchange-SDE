@@ -1,6 +1,7 @@
 // PropertyFilters tests: onSearch and onClear are mocks (jest.fn), so we can check what the form sends
 import { render, screen, fireEvent } from '@testing-library/react';
 import PropertyFilters from './PropertyFilters';
+import { removeEmptyFilters } from '../utils/filters';
 
 // Renders the form with fresh mocks and returns them
 function renderFilters() {
@@ -81,4 +82,33 @@ test('Clear Filters empties every input and calls onClear (not onSearch)', () =>
   expect(screen.getByLabelText('City')).toHaveValue('');
   expect(screen.getByLabelText('Max price')).toHaveValue(null); // empty number box
   expect(screen.getByLabelText('Baths')).toHaveDisplayValue('Any');
+});
+
+// Week 11: the form always reports all six fields ('' = "any"); ListingsPage then drops the empty ones with
+// removeEmptyFilters before calling the API. These tests prove the values that reach the API are only the filled ones.
+test('a partly filled form: only the filled values survive, empty ones are dropped', () => {
+  const { onSearch } = renderFilters();
+  fill('City', 'Irvine');
+  fill('Beds', '3');
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+  const sent = onSearch.mock.calls[0][0];
+  expect(removeEmptyFilters(sent)).toEqual({ city: 'Irvine', beds: '3' });
+});
+
+test('spaces-only text counts as empty, and surrounding spaces are trimmed', () => {
+  const { onSearch } = renderFilters();
+  fill('City', '   ');
+  fill('ZIP code', ' 92618 ');
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(removeEmptyFilters(onSearch.mock.calls[0][0])).toEqual({ zipcode: '92618' });
+});
+
+test('after Clear Filters, searching again sends nothing at all', () => {
+  const { onSearch } = renderFilters();
+  fill('City', 'Irvine');
+  fill('Min price', '500000');
+  fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(removeEmptyFilters(onSearch.mock.calls[0][0])).toEqual({});
 });
