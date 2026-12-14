@@ -178,6 +178,7 @@ The "most complex" query was fast; the simplest one, the page every visitor sees
 | `id` | Which part of the query | 1 | 1 |
 | `select_type` | Kind of query (`SIMPLE` = no sub-queries) | SIMPLE | SIMPLE |
 | `table` | Table read | rets_property | rets_property |
+| `partitions` | Which partitions (separate chunks of the table) were read; NULL = the table isn't split into partitions | NULL | NULL |
 | **`type`** | How rows are found | `ref` = index jump (good) | `ALL` = read every row (worst) |
 | `possible_keys` | Indexes that could help | price, beds, baths, city_lower | none |
 | **`key`** | Index actually used | `idx_city_lower` | none |
@@ -433,6 +434,5 @@ searches now take **5–15 ms**; the 614 ms one → **8 ms**.
 - **What is a covering index?** → An index that contains every column the query needs, so MySQL never has to fetch the rows.
 
 ## Still to do / ask
-- README, pull request.
 - Duplicate indexes (`idx_L_City` = `idx_city`, `idx_L_Zip` = `idx_zip`) — wasted space; not fixed.
 - **Ask:** odd values ($100 / $400M prices, 236,022 sqft, 52 beds) show at the top of sorted lists — clean the data?
