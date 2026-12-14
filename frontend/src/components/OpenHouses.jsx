@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchOpenHouses } from '../api/client';
 import { formatOpenHouseDate, formatTime, getOpenHouseRemarks } from '../utils/property';
+import PropTypes from 'prop-types';
 import './OpenHouses.css';
 
 // Open houses for one home (Week 8). It fetches its own data, like a mini page,
@@ -65,3 +66,8 @@ export default function OpenHouses({ listingId }) {
     </ul>
   );
 }
+
+// PropTypes (Week 10): the props this component expects
+OpenHouses.propTypes = {
+  listingId: PropTypes.string.isRequired,
+};

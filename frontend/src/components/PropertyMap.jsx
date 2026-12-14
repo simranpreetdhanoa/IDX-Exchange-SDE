@@ -1,5 +1,6 @@
 import env from '../env';
 import { getCoordinates } from '../utils/property';
+import PropTypes from 'prop-types';
 import './PropertyMap.css';
 
 // Map (Week 8): Google Maps Embed API inside an iframe (a window showing another website), no npm package
@@ -43,3 +44,11 @@ export default function PropertyMap({ latitude, longitude, address }) {
     </div>
   );
 }
+
+// PropTypes (Week 10): the props this component expects.
+// MySQL sends coordinates as text (e.g. "33.938833000"); getCoordinates() turns them into numbers.
+PropertyMap.propTypes = {
+  latitude: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  longitude: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  address: PropTypes.string.isRequired,
+};

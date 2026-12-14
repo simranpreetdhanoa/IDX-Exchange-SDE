@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { EMPTY_FILTERS } from '../utils/filters';
+import PropTypes from 'prop-types';
 import './PropertyFilters.css';
 
 // Filter form (Week 6): all six inputs live in one state object.
@@ -67,3 +68,9 @@ export default function PropertyFilters({ onSearch, onClear }) {
     </form>
   );
 }
+
+// PropTypes (Week 10): the props this component expects
+PropertyFilters.propTypes = {
+  onSearch: PropTypes.func.isRequired,
+  onClear: PropTypes.func.isRequired,
+};
