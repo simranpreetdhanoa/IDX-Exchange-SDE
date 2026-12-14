@@ -38,6 +38,8 @@ This repository contains:
 | Map | Google Maps Embed API (an iframe, no npm package) | — |
 | Testing (backend) | Jest + Supertest | Jest 30.5.2, Supertest 7.3.1 |
 | Testing (frontend) | Jest + React Testing Library (jsdom) | Jest 30.5.2, React Testing Library 16.3.3 |
+| Prop checking (frontend) | prop-types | 15.8.1 |
+| Lint (both folders) | oxlint | 1.87.0 |
 
 ---
 
@@ -69,7 +71,7 @@ only part that knows the database password, checks every request, and decides wh
 │   ├── server.js            # Starts the app on port 5000
 │   ├── db.js                # MySQL connection pool (reads settings from .env)
 │   ├── middleware/
-│   │   └── requestLogger.js # One log line per request: method, URL, status, ms; ⚠️ SLOW over 500 ms; CLOSED if the client left
+│   │   └── requestLogger.js # One log line per request: method, URL, status, ms (console.info); ⚠️ SLOW over 500 ms (console.warn); CLOSED if the client left
 │   ├── routes/
 │   │   └── properties.js    # /api/properties endpoints + listing ID validation
 │   ├── __tests__/
@@ -77,8 +79,9 @@ only part that knows the database password, checks every request, and decides wh
 │   │   └── requestLogger.test.js  # Logger tests (pretend request + pretend clock, no database)
 │   ├── sql/
 │   │   └── indexes.sql      # Database indexes for searching, sorting and counting (safe to re-run)
+│   ├── .oxlintrc.json       # Lint rules (Node + Jest) for npm run lint
 │   ├── .env.example         # Template for your .env file (placeholders only)
-│   └── package.json
+│   └── package.json         # Scripts: start, dev, test, lint
 ├── frontend/
 │   ├── src/
 │   │   ├── api/client.js                # All calls to the backend; throws clear errors (+ client.test.js)
@@ -98,15 +101,20 @@ only part that knows the database password, checks every request, and decides wh
 │   │   ├── utils/sort.js                # The 5 "Sort by" options → sortBy/sortOrder (+ sort.test.js)
 │   │   ├── components/SortDropdown.jsx  # The "Sort by" dropdown (+ SortDropdown.test.jsx)
 │   │   ├── components/ErrorBoundary.jsx # Friendly "Something went wrong" screen instead of a blank page (+ test)
-│   │   ├── env.js                       # Reads VITE_GOOGLE_MAPS_API_KEY (tests use test/envMock.js)
+│   │   ├── components/propTypes.test.jsx  # Checks every component's PropTypes (React 19 doesn't check them itself)
+│   │   ├── utils/env.js                 # Reads VITE_GOOGLE_MAPS_API_KEY (tests use test/envMock.js)
 │   │   ├── App.jsx                      # Routes (/ and /property/:id) inside the ErrorBoundary
 │   │   └── main.jsx                     # Starts React inside BrowserRouter
 │   ├── .env.example                     # Template for frontend/.env (Google Maps key, no value)
 │   ├── vite.config.js                   # Port 3000 + /api proxy
 │   ├── jest.config.js, jest.setup.js    # Jest settings (pretend browser page, extra checks)
 │   ├── babel.config.cjs                 # Lets Jest read JSX (Vite doesn't use it)
-│   └── package.json
-├── docs/                    # Weekly notes (week-1.md … week-9.md), milestone-log.md, images/
+│   ├── test/                            # Test stand-ins: envMock.js (fake key), styleMock.js (CSS), textEncoder.js
+│   ├── .oxlintrc.json                   # Lint rules (React hooks)
+│   └── package.json                     # Scripts: dev, build, lint, test
+├── docs/                    # Weekly notes (week-1.md … week-10.md), milestone-log.md, images/
+├── .github/
+│   └── pull_request_template.md  # The form every new pull request starts with
 ├── README.md
 └── .gitignore               # Keeps .env and node_modules out of git (for every folder)
 ```
@@ -223,7 +231,7 @@ Both parts have automatic tests that run with `npm test` (the tools from the int
 | Part | Tools | Tests | What they check |
 |---|---|---|---|
 | Backend | Jest + Supertest | 25 | Every endpoint: health, property (200/404/400), open houses, search filters and validation, sorting (whitelist, 400s, tie-breaker, sort + filters + pages), unknown routes; the request logger (SLOW, CLOSED) |
-| Frontend | Jest + React Testing Library | 244 | Photo parsing and formatting, the API client, the property card and carousel, filters, pagination, the listings page, the detail page (incl. invalid IDs), gallery and lightbox (Escape, arrows), map and Get Directions, open houses (incl. remarks from `all_data`), the "Sort by" dropdown and its page rules, the Error Boundary (with components that crash on purpose) |
+| Frontend | Jest + React Testing Library | 257 | Photo parsing and formatting, the API client, the property card and carousel, filters, pagination, the listings page, the detail page (incl. invalid IDs), gallery and lightbox (Escape, arrows), map and Get Directions, open houses (incl. remarks from `all_data`), the "Sort by" dropdown and its page rules, the Error Boundary (with components that crash on purpose), every component's PropTypes |
 
 ```bash
 # backend — MySQL (Docker) must be running; the tests use the real database
@@ -234,10 +242,31 @@ npm test
 cd frontend
 npm test
 ```
-Expected: `Tests: 25 passed, 25 total` and `Tests: 244 passed, 244 total`.
+Expected: `Tests: 25 passed, 25 total` and `Tests: 257 passed, 257 total`.
 
 > Jest hides console messages when it runs several test files. To check for warnings, run `npx jest --verbose`
 > (expected: no `console.error` / `console.warn` lines).
+
+### Lint
+Both folders use [oxlint](https://oxc.rs) to catch mistakes without running the code:
+```bash
+cd backend && npm run lint    # Node + Jest rules (backend/.oxlintrc.json)
+cd frontend && npm run lint   # React hooks rules (frontend/.oxlintrc.json)
+```
+Expected: no warnings or errors (exit code 0). Run lint and tests in both folders before every merge.
+
+---
+
+## 🌿 Git Workflow (Week 10)
+
+- `main` — the released, working version. Only updated by a release pull request from `develop`.
+- `develop` — the next release. Every feature branch starts from `develop` and is merged back by a pull request
+  (**base: develop**).
+- Feature branches: `feat/…`, `fix/…`, `refactor/…`, `docs/…`, `chore/…`, e.g. `refactor/cleanup`.
+- Commit messages: `type(scope): description`, e.g. `fix(backend): fix lint warnings in the error handler`.
+- Every pull request uses [the template](.github/pull_request_template.md): What / Why / How I tested / Checklist.
+
+Details, the branch diagram and the PR list are in [docs/week-10.md](docs/week-10.md).
 
 ---
 
@@ -393,7 +422,7 @@ values; there is **no foreign key** enforcing it (see Known issues).
 - [x] **Week 7** — Pagination: page controls with ellipsis, results summary, filters and pages working together, repeated page number fix, component tests ([notes](docs/week-7.md))
 - [x] **Week 8** — Property detail page: routing, photo carousel and gallery with lightbox, Google map and directions, open houses with remarks ([notes](docs/week-8.md))
 - [x] **Week 9** — Sorting and performance: sort dropdown, safe `sortBy`/`sortOrder`, stable pagination; EXPLAIN, sort and covering indexes (searches 1–5 s → under 20 ms), slow/cancelled request logging, Error Boundary, zero console warnings ([notes](docs/week-9.md))
-- [ ] **Week 10**
+- [x] **Week 10** — Git workflow and code organization: `develop` + feature branches + PR template, PropTypes on every component (with a test, since React 19 doesn't check them), `env.js` → `utils/`, unused files removed, info/warn logging, `npm run lint` in both folders ([notes](docs/week-10.md))
 - [ ] **Week 11**
 - [ ] **Week 12**
 
@@ -431,6 +460,10 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
 - `rets_openhouse` uses the older **MyISAM** storage engine: no transactions and no foreign keys.
 - The health check returns the raw database error message when the database is down.
 - Error responses use slightly different shapes across endpoints.
+- **PropTypes aren't checked in the browser:** React 19 removed that check, so a wrong prop shows no warning;
+  `components/propTypes.test.jsx` checks them instead.
+- **Pull requests start on `main`:** GitHub's default branch is `main`, so the base must be changed to `develop`
+  by hand (PRs #16 and #17 were merged into `main` by mistake). Fix: make `develop` the default branch.
 
 **Future improvements**
 - Check and clean the odd price / sqft / beds values; remove the duplicate indexes.
@@ -444,4 +477,3 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
 - Keyboard ← / → on the gallery, not only in the lightbox.
 - Upgrade nodemon to clear the `npm audit` warnings.
 - Use a separate test database for the backend tests.
-- Remove unused template files (`lucide-react`, `hero.png`, logo `.svg`s).
