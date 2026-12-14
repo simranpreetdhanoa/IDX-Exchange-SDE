@@ -8,6 +8,7 @@ import {
   formatCityState,
 } from '../utils/property';
 import PropertyImageCarousel from './PropertyImageCarousel';
+import PropTypes from 'prop-types';
 import './PropertyCard.css';
 
 // One property card (Week 5): photos (carousel, Week 8), price, address, city/state, beds, baths, sqft
@@ -36,3 +37,20 @@ export default function PropertyCard({ property }) {
     </article>
   );
 }
+
+// PropTypes (Week 10): the props this component expects, as documentation.
+// Number-like columns can arrive as numbers or as text from MySQL (e.g. baths "2.0"), so both are allowed.
+PropertyCard.propTypes = {
+  property: PropTypes.shape({
+    id: PropTypes.number,
+    L_ListingID: PropTypes.string.isRequired,
+    L_Address: PropTypes.string,
+    L_City: PropTypes.string,
+    L_State: PropTypes.string,
+    L_Photos: PropTypes.string,
+    L_SystemPrice: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    L_Keyword2: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    LM_Dec_3: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    LM_Int2_3: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  }).isRequired,
+};

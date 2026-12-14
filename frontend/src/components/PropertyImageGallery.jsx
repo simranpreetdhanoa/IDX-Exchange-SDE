@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import usePhotoList from '../hooks/usePhotoList';
 import PhotoLightbox from './PhotoLightbox';
+import PropTypes from 'prop-types';
 import './PropertyImageGallery.css';
 
 // Photo gallery for the detail page (Week 8): a big main photo and a thumbnail strip that scrolls sideways
@@ -96,3 +97,9 @@ export default function PropertyImageGallery({ photos, alt }) {
     </div>
   );
 }
+
+// PropTypes (Week 10): the props this component expects
+PropertyImageGallery.propTypes = {
+  photos: PropTypes.arrayOf(PropTypes.string).isRequired,
+  alt: PropTypes.string.isRequired,
+};

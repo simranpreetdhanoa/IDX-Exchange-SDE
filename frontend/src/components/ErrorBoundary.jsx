@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import PropTypes from 'prop-types';
 import './ErrorBoundary.css';
 
 // Error Boundary (Week 9): a safety net. If any component inside it crashes while drawing,
@@ -39,3 +40,10 @@ export default class ErrorBoundary extends Component {
     return this.props.children; // no crash: show the page as normal
   }
 }
+
+// PropTypes (Week 10): the page(s) to protect.
+// Not PropTypes.node: prop-types 15.8 doesn't recognise React 19 elements and would wrongly warn.
+// A React element is an object, so this list allows everything React can draw.
+ErrorBoundary.propTypes = {
+  children: PropTypes.oneOfType([PropTypes.object, PropTypes.array, PropTypes.string, PropTypes.number, PropTypes.bool]),
+};

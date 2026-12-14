@@ -1,4 +1,5 @@
 import { SORT_OPTIONS } from '../utils/sort';
+import PropTypes from 'prop-types';
 import './SortDropdown.css';
 
 // "Sort by" dropdown (Week 9). The listings page owns the chosen value; this just shows it and reports changes.
@@ -17,3 +18,9 @@ export default function SortDropdown({ value, onChange }) {
     </label>
   );
 }
+
+// PropTypes (Week 10): value must be one of the sort options ('newest', 'price-asc'…)
+SortDropdown.propTypes = {
+  value: PropTypes.oneOf(SORT_OPTIONS.map((option) => option.value)).isRequired,
+  onChange: PropTypes.func.isRequired,
+};

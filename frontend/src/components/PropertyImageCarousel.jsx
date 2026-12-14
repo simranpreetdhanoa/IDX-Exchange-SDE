@@ -1,4 +1,5 @@
 import usePhotoList from '../hooks/usePhotoList';
+import PropTypes from 'prop-types';
 import './PropertyImageCarousel.css';
 
 // Photo carousel for a property card (Week 8): one photo at a time, ‹ › arrows, "X / Y" counter
@@ -59,3 +60,9 @@ export default function PropertyImageCarousel({ photos, alt }) {
     </div>
   );
 }
+
+// PropTypes (Week 10): the props this component expects
+PropertyImageCarousel.propTypes = {
+  photos: PropTypes.arrayOf(PropTypes.string).isRequired,
+  alt: PropTypes.string.isRequired,
+};

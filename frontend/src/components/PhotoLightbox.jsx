@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import PropTypes from 'prop-types';
 import './PhotoLightbox.css';
 
 // Full-screen photo viewer (Week 8). The gallery owns which photo is showing; the lightbox just displays it.
@@ -75,3 +76,15 @@ export default function PhotoLightbox({ current, position, total, alt, onPreviou
     </div>
   );
 }
+
+// PropTypes (Week 10): the props this component expects
+PhotoLightbox.propTypes = {
+  current: PropTypes.string.isRequired,
+  position: PropTypes.number.isRequired,
+  total: PropTypes.number.isRequired,
+  alt: PropTypes.string.isRequired,
+  onPrevious: PropTypes.func.isRequired,
+  onNext: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onFailed: PropTypes.func.isRequired,
+};

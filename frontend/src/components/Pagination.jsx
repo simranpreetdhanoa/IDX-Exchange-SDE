@@ -1,4 +1,5 @@
 import { getPageNumbers } from '../utils/pagination';
+import PropTypes from 'prop-types';
 import './Pagination.css';
 
 // Page controls (Week 7): Previous, page numbers with ellipsis, Next.
@@ -49,3 +50,10 @@ export default function Pagination({ currentPage, totalPages, onPageChange }) {
     </nav>
   );
 }
+
+// PropTypes (Week 10): the props this component expects
+Pagination.propTypes = {
+  currentPage: PropTypes.number.isRequired,
+  totalPages: PropTypes.number.isRequired,
+  onPageChange: PropTypes.func.isRequired,
+};
