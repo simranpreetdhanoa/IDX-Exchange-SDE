@@ -1,7 +1,7 @@
-// PropertyMap tests (Week 8). src/env.js is swapped for test/envMock.js, so the key here is the fake "test-key".
+// PropertyMap tests (Week 8). src/utils/env.js is swapped for test/envMock.js, so the key here is the fake "test-key".
 import { render, screen } from '@testing-library/react';
 import PropertyMap from './PropertyMap';
-import env from '../env';
+import env from '../utils/env';
 
 afterEach(() => {
   env.googleMapsApiKey = 'test-key'; // put the fake key back after the "no key" test

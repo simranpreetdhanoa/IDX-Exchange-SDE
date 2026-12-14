@@ -1,4 +1,4 @@
-import env from '../env';
+import env from '../utils/env';
 import { getCoordinates } from '../utils/property';
 import PropTypes from 'prop-types';
 import './PropertyMap.css';
