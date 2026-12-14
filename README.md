@@ -462,8 +462,8 @@ The detailed command log from Weeks 1–3 is in [docs/milestone-log.md](docs/mil
 - Error responses use slightly different shapes across endpoints.
 - **PropTypes aren't checked in the browser:** React 19 removed that check, so a wrong prop shows no warning;
   `components/propTypes.test.jsx` checks them instead.
-- **Pull requests start on `main`:** GitHub's default branch is `main`, so the base must be changed to `develop`
-  by hand (PRs #16 and #17 were merged into `main` by mistake). Fix: make `develop` the default branch.
+- **PRs #16, #17 and #18 went into `main`:** GitHub's default branch was still `main`, so new pull requests started
+  there. `develop` was fast-forwarded each time (nothing lost); the default branch is now `develop`.
 
 **Future improvements**
 - Check and clean the odd price / sqft / beds values; remove the duplicate indexes.
