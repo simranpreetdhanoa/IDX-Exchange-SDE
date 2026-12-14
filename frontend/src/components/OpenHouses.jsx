@@ -12,7 +12,7 @@ export default function OpenHouses({ listingId }) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    let cancelled = false; // same protection as the detail page
+    let cancelled = false; // race-condition fix (see ListingsPage): ignore a late answer for a previous listing ID
 
     async function load() {
       try {

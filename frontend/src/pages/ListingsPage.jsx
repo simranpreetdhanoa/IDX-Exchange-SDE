@@ -22,12 +22,18 @@ export default function ListingsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(PAGE_SIZE);
 
-  // How many homes come before this page: page 3 at 20 per page skips 40
+  // How many homes come before this page: page 3 at 20 per page skips 40. "− 1" because pages start at 1 but
+  // offsets start at 0 (page 1 skips nothing). Calculated from currentPage instead of stored, so the two can't disagree.
   const offset = (currentPage - 1) * itemsPerPage;
 
   // Runs when the page first appears, and again when the search or the page changes
   useEffect(() => {
-    let cancelled = false; // becomes true when a newer request starts (see the cleanup below)
+    // Race-condition fix (Week 6 debug challenge).
+    // WHY: requests don't always come back in the order they were sent. Click page 2 then quickly page 3: if page 2's
+    // answer is slower, it arrives LAST and would overwrite page 3's results, so the screen says page 3 but shows
+    // page 2. Each run of this effect gets its own `cancelled` flag; the cleanup below flips the OLD run's flag as soon
+    // as a new request starts, so a late old answer is ignored. (Like ignoring a reply to a question you've replaced.)
+    let cancelled = false;
 
     async function load() {
       try {
