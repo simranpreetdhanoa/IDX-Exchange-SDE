@@ -27,7 +27,7 @@ export default function PropertyDetailPage() {
 
   // Fetch the home when the page opens (and again if the id in the address changes)
   useEffect(() => {
-    let cancelled = false; // same protection as the listings page (Week 6)
+    let cancelled = false; // race-condition fix (see ListingsPage): if the :id changes, ignore the old home's late answer
 
     async function load() {
       try {

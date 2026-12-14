@@ -44,6 +44,9 @@ export function fetchProperties(params = {}) {
 }
 
 // One property by its listing ID (L_ListingID). Returns the full property object.
+// The ID comes from the address bar, so the user can type anything. encodeURIComponent turns characters like
+// "/", "?" or "#" into harmless codes, so "/property/1/openhouses" can't quietly call a different endpoint.
+// Checking that the ID is digits only is the backend's job (validateListingId → 400 with a clear message).
 export function fetchPropertyDetail(id) {
   return request(`/api/properties/${encodeURIComponent(id)}`);
 }

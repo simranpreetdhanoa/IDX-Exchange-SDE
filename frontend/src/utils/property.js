@@ -1,13 +1,16 @@
 // Helper functions (Week 5): turn raw database values into safe, readable text for the cards.
 // Every function accepts any value (null, '', bad data) and never throws.
 
-// Week 8: L_Photos is a JSON array of URLs (or "" for 211 homes).
+// Week 8: L_Photos is TEXT that contains a JSON array of URLs, e.g. '["https://…/1.jpg","https://…/2.jpg"]'.
 // Returns every usable photo URL, or [] if there are none. Never throws.
+// WHY so careful: one bad value must not crash the whole listings grid. 211 homes have "" (JSON.parse("") throws),
+// the text could be broken JSON, or valid JSON that isn't a list ("null", "{}"). Each case → [] → "No photo available".
 export function getPhotos(rawPhotos) {
   if (typeof rawPhotos !== 'string' || rawPhotos.trim() === '') return [];
   try {
     const photos = JSON.parse(rawPhotos);
     if (!Array.isArray(photos)) return [];
+    // Keep only real, non-blank text entries, trimmed — so an <img> never gets an empty or non-text src
     return photos
       .filter((url) => typeof url === 'string' && url.trim() !== '')
       .map((url) => url.trim());
@@ -138,13 +141,15 @@ export function formatOpenHouseDate(value) {
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-// Week 8 (debug challenge 1): open house remarks live inside all_data, which is JSON TEXT.
-// Returns the remarks text, or null if there are none. Never throws.
+// Week 8 (debug challenge 1): open house remarks have no column of their own; they only exist inside all_data,
+// a TEXT column holding the whole original record as JSON. So the text has to be parsed before we can read them.
+// Returns the remarks text, or null if there are none. Never throws (same reasons as getPhotos above).
 export function getOpenHouseRemarks(allData) {
   if (typeof allData !== 'string' || allData.trim() === '') return null;
 
   try {
     const data = JSON.parse(allData);
+    // ?. because valid JSON can still be null (JSON.parse("null")), and null.OpenHouseRemarks would throw
     const remarks = data?.OpenHouseRemarks;
     if (typeof remarks !== 'string' || remarks.trim() === '') return null;
     return remarks.trim();

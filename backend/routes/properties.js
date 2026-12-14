@@ -2,8 +2,11 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db'); // Connection pool created in Week 2
 
-// (week 4) Id validation
-// Listing IDs are digits only (9–10 in our data); allow up to 20 so longer future IDs still work (week 4)
+// ID validation (Week 4), shared by /:id and /:id/openhouses.
+// WHY: listing IDs are digits only (9–10 in our data). Checking the shape first means "abc" gets a clear 400
+// ("that's not an ID") instead of a misleading 404 ("no such home"), and the database is never asked a pointless
+// question. It is NOT what stops SQL injection — the "?" parameters below do that — it's about clear answers.
+// ^ and $ make the whole ID match, so "123abc" fails; up to 20 digits leaves room for longer future IDs.
 function validateListingId(req, res, next) {
   const { id } = req.params;
 
@@ -16,8 +19,12 @@ function validateListingId(req, res, next) {
   next();
 }
 
-// (week 9) Sorting: ORDER BY can't use "?" (a "?" always becomes a VALUE like 'L_SystemPrice', not a column),
-// so the column name is written into the SQL. Only names from THIS list can ever get there (no SQL injection).
+// Sort whitelist (Week 9).
+// WHY a whitelist: everywhere else, user input travels as a "?" parameter. ORDER BY can't do that — a "?" always
+// becomes a quoted VALUE ('L_SystemPrice'), and sorting by a constant text sorts nothing. So the column name has to
+// be written into the SQL text, and the only safe way is to accept nothing but these exact names (anything else → 400).
+// They are the real column names (L_SystemPrice = price, ListingContractDate = date listed, LM_Int2_3 = sqft,
+// L_Keyword2 = beds); the frontend's friendly names ('price-asc'…) are translated in frontend/src/utils/sort.js.
 const SORT_COLUMNS = ['L_SystemPrice', 'ListingContractDate', 'LM_Int2_3', 'L_Keyword2'];
 const SORT_ORDERS = ['asc', 'desc'];
 const DEFAULT_SORT_BY = 'ListingContractDate'; // newest first, like the frontend's "Newest"
@@ -28,7 +35,10 @@ router.get('/', async (req, res) => {
     const { city, zipcode, minPrice, maxPrice, beds, baths, limit = 20, offset = 0, sortBy, sortOrder } = req.query;
 
     // -------------------------------------------------------------
-    // 1. INPUT VALIDATION (Return 400 with helpful error messages)
+    // 1. INPUT VALIDATION
+    // WHY first: a bad value gets a clear 400 that names the problem, instead of a confusing empty result or a 500
+    // from MySQL. Query-string values are always text, so each one is converted and checked here.
+    // An empty string counts as "not set" (the frontend may send "" for "any"), which is why every check skips ''.
     // -------------------------------------------------------------
     if (minPrice !== undefined && minPrice !== '') {
       const parsedMin = Number(minPrice);
@@ -44,6 +54,7 @@ router.get('/', async (req, res) => {
       }
     }
 
+    // Both numbers are valid by now; a min above the max can never match anything, so say so instead of returning 0 homes
     if (minPrice && maxPrice && Number(minPrice) > Number(maxPrice)) {
       return res.status(400).json({ error: 'minPrice cannot be greater than maxPrice' });
     }
@@ -62,7 +73,8 @@ router.get('/', async (req, res) => {
       }
     }
 
-    // Pagination bounds check
+    // Pagination: limit = homes per page, offset = how many homes to skip (the frontend sends (page − 1) × limit).
+    // WHY a maximum of 100: without it, one request could ask for all 55,000 rows at once (slow, huge response).
     const parsedLimit = parseInt(limit, 10);
     const parsedOffset = parseInt(offset, 10);
 
@@ -74,7 +86,7 @@ router.get('/', async (req, res) => {
       return res.status(400).json({ error: 'offset must be a non-negative integer' });
     }
 
-    // (week 9) Sorting: empty or missing → the default; anything not on the whitelist → 400
+    // Empty or missing sort → the default (newest first), so results always have a stable order; not on the whitelist → 400
     const sortColumn = sortBy === undefined || sortBy === '' ? DEFAULT_SORT_BY : sortBy;
     if (!SORT_COLUMNS.includes(sortColumn)) {
       return res.status(400).json({ error: `sortBy must be one of: ${SORT_COLUMNS.join(', ')}` });
@@ -87,11 +99,17 @@ router.get('/', async (req, res) => {
     }
 
     // -------------------------------------------------------------
-    // 2. DYNAMIC QUERY BUILDING & DEBUG CHALLENGE PREVENTION
+    // 2. WHERE CLAUSE BUILDER
+    // WHY two lists: each filter the user actually set adds one condition with a "?" to whereClauses, and its value to
+    // filterParams, at the same moment. mysql2 fills the "?"s left to right from the list, so the two must stay in the
+    // same order. The values never become part of the SQL text, so input like "x' OR 1=1" is just a city name that
+    // matches nothing (this is what prevents SQL injection). Filters that weren't set add nothing.
     // -------------------------------------------------------------
     const whereClauses = [];
     const filterParams = [];
 
+    // LOWER(TRIM(...)) on both sides: "irvine", "IRVINE " and "Irvine" all match, whatever the user typed or the data
+    // stored. (Week 9: idx_city_lower indexes exactly this expression, so it's still fast.)
     if (city && city.trim() !== '') {
       whereClauses.push('LOWER(TRIM(L_City)) = LOWER(TRIM(?))');
       filterParams.push(city.trim());
@@ -112,30 +130,30 @@ router.get('/', async (req, res) => {
       filterParams.push(Number(maxPrice));
     }
 
-    // RETS Mapping: beds -> L_Keyword2
+    // The RETS data uses generic column names: beds are in L_Keyword2, baths in LM_Dec_3.
+    // ">=" because the filter means "at least 3 beds", not "exactly 3".
     if (beds && beds !== '') {
       whereClauses.push('L_Keyword2 >= ?');
       filterParams.push(parseInt(beds, 10));
     }
 
-    // RETS Mapping: baths -> LM_Dec_3
     if (baths && baths !== '') {
       whereClauses.push('LM_Dec_3 >= ?');
       filterParams.push(Number(baths));
     }
 
+    // No filters → no WHERE at all ("WHERE" followed by nothing would be a syntax error). AND = every filter must match.
     const whereSQL = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
     // -------------------------------------------------------------
-    // 3. EXECUTE QUERIES (COUNT & RESULTS)
+    // 3. TWO QUERIES
+    // WHY two: the page needs "Showing 41–60 of 723", and the 723 counts ALL matching homes, while the data query
+    // only returns one page (LIMIT). Both use the same WHERE and the same values, so they always agree.
     // -------------------------------------------------------------
-
-    // Query 1: Total matching records count
     const countSql = `SELECT COUNT(*) AS total FROM rets_property ${whereSQL}`;
     const [countRows] = await pool.query(countSql, filterParams);
     const total = countRows[0].total;
 
-    // Query 2: Fetch paginated record set
     // Safe: sortColumn and sortDirection can only be values from the whitelists above.
     // ", id" = tie-breaker: homes with the same value always come in the same order, so pages never repeat or skip.
     // It goes in the SAME direction as the sort, so an index on (column, id) can be read forwards or backwards
@@ -150,12 +168,13 @@ router.get('/', async (req, res) => {
 
     const dataSql = `SELECT ${indexHint}* FROM rets_property ${whereSQL} ORDER BY ${sortColumn} ${direction}, id ${direction} LIMIT ? OFFSET ?`;
     
-    // IMPORTANT: Spread filterParams to avoid mutating original array
+    // LIMIT ? OFFSET ? are parameters too, so they go after the filter values, in the order their "?"s appear.
+    // [...filterParams, …] makes a NEW list: filterParams was already used for the count, and stays unchanged.
     const queryParams = [...filterParams, parsedLimit, parsedOffset];
     const [results] = await pool.query(dataSql, queryParams);
 
     // -------------------------------------------------------------
-    // 4. API CONTRACT RESPONSE
+    // 4. RESPONSE: limit and offset are sent back (as numbers) so the frontend can work out the page range it shows
     // -------------------------------------------------------------
     return res.status(200).json({
       total,
@@ -176,7 +195,8 @@ router.get('/:id/openhouses', validateListingId, async (req, res) => {
   try {
     const { id } = req.params;
 
-    // 1. Make sure the property exists
+    // WHY check the property first: without it, an unknown ID and a real home with no open houses would both
+    // return [] — this lets us answer 404 for the first and [] for the second.
     const [properties] = await pool.query(
       'SELECT L_ListingID FROM rets_property WHERE L_ListingID = ? LIMIT 1',
       [id]
@@ -186,7 +206,7 @@ router.get('/:id/openhouses', validateListingId, async (req, res) => {
       return res.status(404).json({ error: `No property found with listing ID ${id}` });
     }
 
-    // 2. Get its open houses, earliest first
+    // Earliest first: by date, then by start time for two open houses on the same day
     const [openHouses] = await pool.query(
       'SELECT * FROM rets_openhouse WHERE L_ListingID = ? ORDER BY OH_StartDate, OH_StartTime',
       [id]
